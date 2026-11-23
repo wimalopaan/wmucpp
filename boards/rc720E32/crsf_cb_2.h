@@ -737,6 +737,28 @@ private:
         }
     }    
     
+    template<typename Esc>
+    static inline constexpr void addEscParameters(auto& p, const uint8_t parent) {
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(p)>, ParameterCounter>) {
+            for (std::size_t i = 0; i < Esc::params().size(); ++i) {
+                addNode(p, Param_t{});
+            }
+        }
+        else {
+            static constexpr auto callbacks = []<std::size_t... II>(std::index_sequence<II...>) {
+                return std::array{+[](const store_t v) {
+                    Esc::setParam(II, v);
+                    return false;
+                }...};
+            }(std::make_index_sequence<Esc::params().size()>{});
+            for (std::size_t i = 0; i < Esc::params().size(); ++i) {
+                auto& param = Esc::params()[i];
+                addNode(p, Param_t{parent, PType::U16, param.name, nullptr, &param.value,
+                                  param.min, param.max, callbacks[i]});
+            }
+        }
+    }
+
     static inline constexpr void fillParameters(auto& p) {
         constexpr bool countOnly = std::is_same_v<std::remove_cvref_t<decltype(p)>, ParameterCounter>;
         addNode(p, Param_t{0, PType::Folder, ""});
@@ -838,14 +860,7 @@ private:
         }
         addNode(p, Param_t{parent, PType::Command, "Beep", nullptr, nullptr, 200 /*timeout*/, 0, [](const store_t){esc32ascii_1::beep(); return false;}});
         addNode(p, Param_t{parent, PType::Command, "Save", nullptr, nullptr, 200 /*timeout*/, 0, [](const store_t){esc32ascii_1::save(); return false;}});
-        [&]<size_t... II>(std::integer_sequence<size_t, II...>){
-            if constexpr (countOnly) {
-                ((void(II), addNode(p, Param_t{})), ...);
-            }
-            else {
-                (addNode(p, Param_t{parent, PType::U16, esc32ascii_1::params()[II].name, nullptr, &esc32ascii_1::params()[II].value, esc32ascii_1::params()[II].min, esc32ascii_1::params()[II].max, [](const store_t v){esc32ascii_1::setParam(II, v); return false;}}), ...);
-            }
-        }(std::make_index_sequence<esc32ascii_1::params().size()>{});
+        addEscParameters<esc32ascii_1>(p, parent);
         if constexpr (!countOnly) {
             mESCape321End = p.size() - 1;
         }
@@ -857,14 +872,7 @@ private:
         addNode(p, Param_t{parent, PType::Command, "Beep", nullptr, nullptr, 200 /*timeout*/, 0, [](const store_t){esc32ascii_1::beep(); return false;}});
         addNode(p, Param_t{parent, PType::Command, "Save", nullptr, nullptr, 200 /*timeout*/, 0, [](const store_t){esc32ascii_1::save(); return false;}});
 
-        [&]<size_t... II>(std::integer_sequence<size_t, II...>){
-            if constexpr (countOnly) {
-                ((void(II), addNode(p, Param_t{})), ...);
-            }
-            else {
-                (addNode(p, Param_t{parent, PType::U16, esc32ascii_2::params()[II].name, nullptr, &esc32ascii_2::params()[II].value, esc32ascii_2::params()[II].min, esc32ascii_2::params()[II].max, [](const store_t v){esc32ascii_2::setParam(II, v); return false;}}), ...);
-            }
-        }(std::make_index_sequence<esc32ascii_2::params().size()>{});
+        addEscParameters<esc32ascii_2>(p, parent);
 
         if constexpr (!countOnly) {
             mESCape322End = p.size() - 1;

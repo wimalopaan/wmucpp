@@ -18,7 +18,10 @@
 
 #pragma once
 
+#include <array>
+#include <cmath>
 #include <cstdint>
+#include <numbers>
 
 struct FastMath {
     static inline constexpr float pi = std::numbers::pi_v<float>;
@@ -154,38 +157,55 @@ struct FastMath {
         }
     }
 
+private:
+    template<uint16_t Res>
+    static inline constexpr auto cosQuarterLut = [] consteval {
+        std::array<uint16_t, 257> lut;
+        for(uint16_t i = 0; i < lut.size(); ++i) {
+            lut[i] = std::cos((i * pi_2) / (lut.size() - 1)) * Res;
+        }
+        lut.back() = 0;
+        return lut;
+    }();
+
+    // Quarter-wave phase: [0, Max] maps to [0, pi/2].
+    template<uint16_t Max, uint16_t Res>
+    static inline uint16_t cosQuarter(const uint32_t phase) {
+        constexpr auto& lut = cosQuarterLut<Res>;
+        constexpr uint32_t intervals = lut.size() - 1;
+        const uint32_t scaled = phase * intervals;
+        const uint32_t index = scaled / Max;
+        if (index == intervals) {
+            return 0;
+        }
+        const uint32_t remainder = scaled % Max;
+        const uint32_t value = uint32_t{lut[index]} * (Max - remainder) +
+                               uint32_t{lut[index + 1]} * remainder;
+        return (value + Max / 2) / Max;
+    }
+
+public:
     // [-Max, Max] -> [-Res, Res]
     template<uint16_t Max = (pi * 1000), uint16_t Res = 1000>
     static inline int16_t cos(const int16_t x) {
-        static constexpr auto cos_lut = [] consteval {
-            std::array<int16_t, Max + 1> lut;
-            for(uint16_t i = 0; i < lut.size(); ++i) {
-                lut[i] = std::cos((i * pi) / Max) * Res;
-            }
-            lut[Max] = -Res;
-            return lut;
-        }();
-
         const uint16_t xa = std::abs(x);
-        return cos_lut[xa];
+        const uint32_t phase = 2 * uint32_t{xa};
+        if (phase <= Max) {
+            return cosQuarter<Max, Res>(phase);
+        }
+        return -cosQuarter<Max, Res>(2 * uint32_t{Max} - phase);
     }
     // [-Max, Max] -> [-Res, Res]
     template<uint16_t Max = (pi * 1000), uint16_t Res = 1000>
     static inline int16_t sin(const int16_t x) {
-        static constexpr auto sin_lut = [] consteval {
-            std::array<int16_t, Max + 1> lut;
-            for(uint16_t i = 0; i < lut.size(); ++i) {
-                lut[i] = std::sin((i * pi) / Max) * Res;
-            }
-            lut[Max] = 0;
-            return lut;
-        }();
-
+        const uint16_t xa = std::abs(x);
+        const uint32_t phase = xa * 2 <= Max ? Max - xa * 2 : xa * 2 - Max;
+        const uint16_t value = cosQuarter<Max, Res>(phase);
         if (x >= 0) {
-            return sin_lut[x];
+            return value;
         }
         else {
-            return -sin_lut[-x];
+            return -value;
         }
     }
     static inline unsigned usqrt4(const unsigned val) {

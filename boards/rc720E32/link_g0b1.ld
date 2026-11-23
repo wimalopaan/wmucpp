@@ -109,6 +109,7 @@ SECTIONS
   _eeprom_end = .;
 } >FLASH
 
+ASSERT(SIZEOF(.eeprom) == 2048, "EEPROM configuration must occupy one flash page")
 
   /* used by the startup to initialize data */
   _sidata = LOADADDR(.data);

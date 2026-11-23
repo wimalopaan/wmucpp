@@ -3,7 +3,7 @@
 CPU = cortex-m0plus
 #FPU = -mfpu=softvfp
 #FLOAT-ABI = -mfloat-abi=soft
-OPTFLAGS = -g -Os
+OPTFLAGS = -g -Os -flto
 #OPTFLAGS = -Oz
 
 CPPFLAGS += -I../../include_stm32

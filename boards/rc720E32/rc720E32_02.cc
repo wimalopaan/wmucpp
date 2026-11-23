@@ -34,6 +34,7 @@
 
 #define NDEBUG
 
+#include <cstddef>
 #include <cstdint>
 #include <chrono>
 
@@ -45,14 +46,17 @@ using namespace std::literals::chrono_literals;
 
 struct Storage {
     static inline void init() {
-        std::memcpy(&eeprom, &eeprom_flash, sizeof(EEProm));
-        // eeprom = eeprom_flash; // not working: needs volatile
+        const auto* flash = reinterpret_cast<const volatile uint8_t*>(&eeprom_flash);
+        auto* ram = reinterpret_cast<uint8_t*>(&eeprom);
+        for (std::size_t i = 0; i < sizeof(EEProm); ++i) {
+            ram[i] = flash[i];
+        }
     }
     static inline void reset() {
         eeprom = EEProm{};
     }
-    __attribute__((__section__(".eeprom")))
-    static inline const EEProm eeprom_flash;
+    __attribute__((__section__(".eeprom"), used))
+    static inline const EEProm eeprom_flash{};
     __attribute__ ((aligned (8)))
     static inline EEProm eeprom;
 };
