@@ -22,8 +22,10 @@
 #include <chrono>
 #include <array>
 #include <algorithm>
+#include <limits>
 
 #include "etl/event.h"
+#include "etl/bufferwriter.h"
 #include "mcu/alternate.h"
 #include "units.h"
 #include "tick.h"
@@ -104,14 +106,24 @@ namespace External::Bluetooth {
         static inline void sendValue(const char* const name, const uint16_t value){
             if (mActive) {
                 uart::fillSendBuffer([&](auto& data){
-                    return (sprintf((char*)&data[0], "%c%s %d%c", startSymbol, name, value, endSymbol));
+                    etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                    writer.append(static_cast<char>(startSymbol));
+                    writer.append(name);
+                    writer.append(' ');
+                    writer.append(value);
+                    writer.append(static_cast<char>(endSymbol));
+                    return commandSize(writer);
                 });
             }
         }
         static inline void sendString(const char* const name){
             if (mActive) {
                 uart::fillSendBuffer([&](auto& data){
-                    return (sprintf((char*)&data[0], "%c%s%c", startSymbol, name, endSymbol));
+                    etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                    writer.append(static_cast<char>(startSymbol));
+                    writer.append(name);
+                    writer.append(static_cast<char>(endSymbol));
+                    return commandSize(writer);
                 });
             }
         }
@@ -193,6 +205,15 @@ namespace External::Bluetooth {
             return mValues;
         }
     private:
+        static inline uint16_t commandSize(const etl::BufferWriter& writer) {
+            static_assert(UartConfig::Tx::size <= std::numeric_limits<uint16_t>::max());
+            const auto result = writer.finish();
+            if (!result) {
+                IO::outl<debug>("# BT command formatting failed");
+                return 0;
+            }
+            return static_cast<uint16_t>(*result);
+        }
         static inline bool validityCheck(const volatile uint8_t* const data, const uint16_t n) {
             if (n < 4) {
                 return false;

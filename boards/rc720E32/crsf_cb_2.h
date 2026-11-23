@@ -18,12 +18,13 @@
 
 #pragma once
 
-#include <cstdio>
+#include <cstring>
 #include <type_traits>
 
 #include "mcu/eeprom.h"
 #include "mcu/uuid.h"
 #include "meta.h"
+#include "etl/bufferwriter.h"
 #include "eeprom.h"
 #include "rc/rc_2.h"
 #include "rc/crsf_2.h"
@@ -376,10 +377,18 @@ struct CrsfCallback {
         using srv = S;
         const auto hw = srv::hwVersion(i);
         const auto fw = srv::fwVersion(i);
-        const int n = std::snprintf(dst.data(), dst.size(), "Id: %u: Hw: %u.%u: Fw: %u.%u",
-                                    unsigned(srv::servoIds()[i]), unsigned(hw.first), unsigned(hw.second),
-                                    unsigned(fw.first), unsigned(fw.second));
-        if ((n < 0) || (static_cast<size_t>(n) >= dst.size())) {
+        etl::BufferWriter writer{dst};
+        writer.append("Id: ");
+        writer.append(srv::servoIds()[i]);
+        writer.append(": Hw: ");
+        writer.append(hw.first);
+        writer.append('.');
+        writer.append(hw.second);
+        writer.append(": Fw: ");
+        writer.append(fw.first);
+        writer.append('.');
+        writer.append(fw.second);
+        if (!writer.finish()) {
             IO::outl<debug>("# Servo info formatting failed: ", i);
         }
     }
@@ -661,7 +670,15 @@ private:
     using cal_strings_t = std::array<std::array<char, 64>, 3>;
     static inline constexpr void updateCalib(cal_strings_t& t) {
         for(uint8_t i = 0; ((i < t.size()) && (i < eeprom.compass_calib.size())); ++i) {
-            snprintf(&t[i][0], t[i].size(), "[m: %d, s: %d]", eeprom.compass_calib[i].mean, eeprom.compass_calib[i].d);
+            etl::BufferWriter writer{t[i]};
+            writer.append("[m: ");
+            writer.append(eeprom.compass_calib[i].mean);
+            writer.append(", s: ");
+            writer.append(eeprom.compass_calib[i].d);
+            writer.append(']');
+            if (!writer.finish()) {
+                IO::outl<debug>("# Compass info formatting failed: ", i);
+            }
         }
     }
     static inline auto mCalTexts = []{

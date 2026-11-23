@@ -28,6 +28,73 @@
 
 using namespace std::literals::chrono_literals;
 
+namespace detail {
+    // Keep arithmetic out of the per-channel template instances.
+    [[gnu::noinline]]
+    inline uint16_t feetechNormalize(const uint16_t a, const bool dynamic,
+                                    uint16_t& fbMin, uint16_t& fbMax, uint16_t& fbRange) {
+        if (dynamic) {
+            if (a < fbMin) {
+                fbMin = a;
+                fbRange = fbMax - fbMin;
+            }
+            else if (a > fbMax) {
+                fbMax = a;
+                fbRange = fbMax - fbMin;
+            }
+        }
+        if (fbRange < 10) {
+            return 0;
+        }
+        const int32_t v = std::clamp(a, fbMin, fbMax);
+        return ((v - int32_t{fbMin}) * 4095) / fbRange;
+    }
+
+    [[gnu::noinline]]
+    inline int16_t feetechError(const uint16_t phi, const uint16_t fb,
+                               uint16_t& lastPhi, int16_t& turns) {
+        const int16_t d = fb - lastPhi;
+        if (d >= 2048) {
+            turns -= 1;
+        }
+        else if (d <= -2048) {
+            turns += 1;
+        }
+        lastPhi = fb;
+        const int16_t e = phi - fb;
+        if (e > 2048) {
+            return e - 4096;
+        }
+        else if (e < -2048) {
+            return e + 4096;
+        }
+        return e;
+    }
+
+    [[gnu::noinline]]
+    inline uint16_t feetechPwm(PID<int32_t, 1000>& pid, const int16_t error,
+                              const uint16_t gain, const bool useDead,
+                              const uint16_t deadP, const uint16_t deadN, const uint16_t deadMid) {
+        const int32_t o = (pid.process(error) * gain) / 10;
+        int32_t oo = 0;
+        if (useDead) {
+            if (o > 0) {
+                oo = o + deadP;
+            }
+            else if (o < 0) {
+                oo = o + deadN;
+            }
+            else {
+                oo = o + deadMid;
+            }
+        }
+        else {
+            oo = o + deadMid;
+        }
+        return std::clamp(oo, int32_t(172), int32_t(1811));
+    }
+}
+
 template<uint8_t N, typename In, typename Fb, typename Out, typename CalibCB, typename systemTimer, typename Debug>
 struct Feetech {
     using debug = Debug;
@@ -323,26 +390,9 @@ struct Feetech {
                 mState = State::WaitNoise;
                 break;
             }
-            int32_t o = (mPid.process(error()) * mGain) / 10;
-            int32_t oo = 0;
-            if (mUseDead) {
-                if (o > 0) {
-                    oo = o + mDeadP;
-                }
-                else if (o < 0) {
-                    oo = o + mDeadN;
-                }
-                else {
-                    oo = o + mDeadMid;
-                }
-            }
-            else {
-                oo = o + mDeadMid;
-            }
-            const uint16_t oc = std::clamp(oo, int32_t(172), int32_t(1811)); // sbus
+            const uint16_t oc = detail::feetechPwm(mPid, error(), mGain, mUseDead, mDeadP, mDeadN, mDeadMid);
             Out::set(oc);
             mStateTick.on(debugTicks, [&]{
-                // IO::outl<Debug>("# o: ", o, " oo: ", oo, " oc: ", oc, " e: ", error(), " p: ", In::phi(), " n: ", normalized());
                 IO::outl<Debug>("# RangeRun: fbMin: ", mFbMin, " fbMax: ", mFbMax);
             });
         }
@@ -477,43 +527,13 @@ struct Feetech {
         mFbRange = mSavedCalibration.fbRange;
     }
     static inline uint16_t normalized() {
-        const uint16_t a = Fb::read();
-        if (mDynamic) {
-            if (a < mFbMin) {
-                mFbMin = a;
-                mFbRange = mFbMax - mFbMin;
-            }
-            else if (a > mFbMax) {
-                mFbMax = a;
-                mFbRange = mFbMax - mFbMin;
-            }
-        }
-        if (mFbRange < 10) {
-            return 0;
-        }
-        const int32_t v = std::clamp(a, mFbMin, mFbMax);
-        return ((v - int32_t{mFbMin}) * 4095) / mFbRange;
+        return detail::feetechNormalize(Fb::read(), mDynamic, mFbMin, mFbMax, mFbRange);
     }
 
     static inline int16_t error() {
         const uint16_t phi = In::phi();
         const uint16_t fb = normalized();
-        int16_t d = fb - mLastPhi;
-        if (d >= 2048) {
-            mTurns -= 1;
-        }
-        else if (d <= -2048) {
-            mTurns += 1;
-        }
-        mLastPhi = fb;
-        const int16_t e = phi - fb;
-        if (e > 2048) {
-            return e - 4096;
-        }
-        else if (e < -2048) {
-            return e + 4096;
-        }
-        return e;
+        return detail::feetechError(phi, fb, mLastPhi, mTurns);
     }
     static inline bool mActive = false;
     static inline bool mDynamic = true;

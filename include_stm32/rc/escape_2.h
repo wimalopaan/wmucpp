@@ -32,6 +32,7 @@
 #include "etl/algorithm.h"
 #include "etl/ranged.h"
 #include "etl/event.h"
+#include "etl/bufferwriter.h"
 #include "byte.h"
 #include "units.h"
 #include "tick.h"
@@ -208,22 +209,24 @@ namespace RC::Protokoll::ESCape {
                     {
                         IO::outl<debug>("# ESC32Ascii param");
                         uart::fillSendBuffer([](auto& data){
-                            return snprintf((char*)&data[0], UartConfig::Tx::size, "set %s %d\n", mParams[mNextParam].name, mParams[mNextParam].value);
+                            etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                            writer.append("set ");
+                            writer.append(mParams[mNextParam].name);
+                            writer.append(' ');
+                            writer.append(mParams[mNextParam].value);
+                            writer.append('\n');
+                            return commandSize(writer);
                         });
-                        // char* const data = (char*)uart::outputBuffer();
-                        // const uint8_t n = snprintf(data, UartConfig::Tx::size, "set %s %d\n", mParams[mNextParam].name, mParams[mNextParam].value);
-                        // uart::startSend(n);
                     }
                         break;
                     case State::Save:
                     {
                         IO::outl<debug>("# ESC32Ascii save");
                         uart::fillSendBuffer([](auto& data){
-                            return snprintf((char*)&data[0], UartConfig::Tx::size, "save\n");
+                            etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                            writer.append("save\n");
+                            return commandSize(writer);
                         });
-                        // char* const data = (char*)uart::outputBuffer();
-                        // const uint8_t n = snprintf(data, UartConfig::Tx::size, "save\n");
-                        // uart::startSend(n);
                     }
                         break;
                     case State::Beep:
@@ -305,29 +308,39 @@ namespace RC::Protokoll::ESCape {
                 return mParams;
             }
             private:
+            static inline uint16_t commandSize(const etl::BufferWriter& writer) {
+                static_assert(UartConfig::Tx::size <= std::numeric_limits<uint16_t>::max());
+                const auto result = writer.finish();
+                if (!result) {
+                    IO::outl<debug>("# ESC32Ascii command formatting failed");
+                    return 0;
+                }
+                return static_cast<uint16_t>(*result);
+            }
             static inline void throttle(const int throt) {
                 uart::fillSendBuffer([&](auto& data){
-                    return snprintf((char*)&data[0], UartConfig::Tx::size, "throt %d\n", throt);
+                    etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                    writer.append("throt ");
+                    writer.append(throt);
+                    writer.append('\n');
+                    return commandSize(writer);
                 });
-                // char* const data = (char*)uart::outputBuffer();
-                // const uint8_t n = snprintf(data, UartConfig::Tx::size, "throt %d\n", throt);
-                // uart::startSend(n);
             }
             static inline void show() {
                 uart::fillSendBuffer([&](auto& data){
-                    return snprintf((char*)&data[0], UartConfig::Tx::size, "show\n");
+                    etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                    writer.append("show\n");
+                    return commandSize(writer);
                 });
-                // char* const data = (char*)uart::outputBuffer();
-                // const uint8_t n = snprintf(data, UartConfig::Tx::size, "show\n");
-                // uart::startSend(n);
             }
             static inline void play(const char* const music) {
                 uart::fillSendBuffer([&](auto& data){
-                    return snprintf((char*)&data[0], UartConfig::Tx::size, "play %s\n", music);
+                    etl::BufferWriter writer{std::span<volatile char>{reinterpret_cast<volatile char*>(&data[0]), UartConfig::Tx::size}};
+                    writer.append("play ");
+                    writer.append(music);
+                    writer.append('\n');
+                    return commandSize(writer);
                 });
-                // char* const data = (char*)uart::outputBuffer();
-                // const uint8_t n = snprintf(data, UartConfig::Tx::size, "play %s\n", music);
-                // uart::startSend(n);
             }
             static inline int sbus2throt(const uint16_t sbus) {
                 const int t = ((sbus - RC::Protokoll::SBus::V2::mid) * RC::Protokoll::ESCape::span) / RC::Protokoll::SBus::V2::span;
