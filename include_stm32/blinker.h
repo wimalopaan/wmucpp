@@ -187,11 +187,11 @@ namespace External {
             }
             static inline void duty(const uint8_t d) {
                 mDuty = d;
-                if constexpr(!std::is_same_v<Pwm, void>) {
+                if constexpr(!std::is_void_v<Pwm>) {
                     const uint8_t dutyLimited = std::min(d, maxDutyGlobal);
                     const uint8_t duty = mUseGlobalPwm ? (dutyLimited * mDutyGlobal) / maxDutyGlobal : dutyLimited;
                     IO::outl<Debug>("# Pin: ", Pin::number, " duty: ", duty, " state: ", (uint8_t)mState);
-                    if constexpr(!std::is_same_v<Pwm, void>) {
+                    if constexpr(!std::is_void_v<Pwm>) {
                         using pol_t = Pwm::polarity_t;
                         if constexpr(std::is_same_v<pol_t, Mcu::Stm::AlternateFunctions::Negativ>) {
                             if (mUseGlobalPwm) {
@@ -436,7 +436,7 @@ namespace External {
 
             static inline void on() {
                 if (mUsePwm) {
-                    if constexpr(!std::is_same_v<Pwm, void>) {
+                    if constexpr(!std::is_void_v<Pwm>) {
                         if constexpr(Pwm::hasOutput) {
                             using pol_t = Pwm::polarity_t;
                             static constexpr uint8_t af = Mcu::Stm::AlternateFunctions::mapper_v<Pin, Pwm, Mcu::Stm::AlternateFunctions::CC<Pwm::channel, pol_t>>;
@@ -691,11 +691,11 @@ namespace External {
             duty(mDuty);
         }
         static inline void duty(const uint8_t d) {
-            if constexpr(!std::is_same_v<Pwm, void>) {
+            if constexpr(!std::is_void_v<Pwm>) {
                 const uint8_t dutyLimited = std::min(d, maxDutyGlobal);
                 const uint8_t duty = (dutyLimited * mDutyGlobal) / maxDutyGlobal;
                 IO::outl<Debug>("Pin: ", Pin::number, " duty: ", duty, " state: ", (uint8_t)mState);
-                if constexpr(!std::is_same_v<Pwm, void>) {
+                if constexpr(!std::is_void_v<Pwm>) {
                     using pol_t = Pwm::polarity_t;
                     if constexpr(std::is_same_v<pol_t, Mcu::Stm::AlternateFunctions::Negativ>) {
                         Pwm::duty(maxDutyGlobal - duty);
@@ -833,7 +833,7 @@ namespace External {
         private:
         static inline void on() {
             if (mUsePwm) {
-                if constexpr(!std::is_same_v<Pwm, void>) {
+                if constexpr(!std::is_void_v<Pwm>) {
                     if constexpr(Pwm::hasOutput) {
                         using pol_t = Pwm::polarity_t;
                         static constexpr uint8_t af = Mcu::Stm::AlternateFunctions::mapper_v<Pin, Pwm, Mcu::Stm::AlternateFunctions::CC<Pwm::channel, pol_t>>;
@@ -1162,7 +1162,7 @@ namespace External::Morse {
         }
         static inline void duty(const uint8_t d) {
             mDuty = d;
-            if constexpr(!std::is_same_v<Pwm, void>) {
+            if constexpr(!std::is_void_v<Pwm>) {
                 const uint8_t dutyLimited = std::min(d, maxDutyGlobal);
                 const uint8_t duty = mUseGlobalPwm ? (dutyLimited * mDutyGlobal) / maxDutyGlobal : dutyLimited;
                 IO::outl<Debug>("# Pin: ", Pin::number, " duty: ", duty, " state: ", (uint8_t)mCore.mState);
@@ -1205,7 +1205,7 @@ namespace External::Morse {
     private:
         static inline void on() {
             if (mCore.mUsePwm) {
-                if constexpr(!std::is_same_v<Pwm, void>) {
+                if constexpr(!std::is_void_v<Pwm>) {
                     if constexpr(Pwm::hasOutput) {
                         using pol_t = Pwm::polarity_t;
                         static constexpr uint8_t af = Mcu::Stm::AlternateFunctions::mapper_v<Pin, Pwm, Mcu::Stm::AlternateFunctions::CC<Pwm::channel, pol_t>>;

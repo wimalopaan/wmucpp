@@ -158,7 +158,7 @@ namespace Mcu::Stm {
                 if (mState == State::Receiving) {
                     mRateCount = mRateCount + 1;
                     if (mRateCount >= 2) {
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::set();
                         }
                         const auto d_ptr = mActiveDataPtr;
@@ -176,7 +176,7 @@ namespace Mcu::Stm {
                         mParityError = false;
                         Config::callback::idle(d_ptr, d_s);
                         mState = State::Idle;
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::reset();
                         }
                     }
@@ -198,7 +198,7 @@ namespace Mcu::Stm {
                 }
 #endif
                 static inline void period() {
-                    if constexpr(!std::is_same_v<tp, void>) {
+                    if constexpr(!std::is_void_v<tp>) {
                         tp::set();
                     }
                     const bool bit = Config::invert ? !pin::read() : pin::read();
@@ -225,7 +225,7 @@ namespace Mcu::Stm {
                             *mActiveByteCount = *mActiveByteCount + 1;
                         }
                     }
-                    if constexpr(!std::is_same_v<tp, void>) {
+                    if constexpr(!std::is_void_v<tp>) {
                         tp::reset();
                     }
                 }
@@ -280,7 +280,7 @@ namespace Mcu::Stm {
             using rxDmaComponent_t = std::conditional_t<(Config::mode == Uarts::Mode::FullDuplex), detail::getDmaComponent_t<detail::getRx_t<Config>>, void>;
             using txDmaComponent_t = std::conditional_t<(Config::mode == Uarts::Mode::FullDuplex), detail::getDmaComponent_t<detail::getTx_t<Config>>, void>;
 
-            static inline constexpr bool useDma = !(std::is_same_v<rwDmaComponent_t, void> && std::is_same_v<rxDmaComponent_t, void> && std::is_same_v<txDmaComponent_t, void>);
+            static inline constexpr bool useDma = !(std::is_void_v<rwDmaComponent_t> && std::is_void_v<rxDmaComponent_t> && std::is_void_v<txDmaComponent_t>);
 
             using rx_buffer_t = std::conditional_t<(Config::mode != Uarts::Mode::TxOnly), std::array<storage_t, detail::getSize_v<detail::getRx_t<Config>>>, struct Dummy>;
             using tx_buffer_t = std::conditional_t<(Config::mode != Uarts::Mode::RxOnly), std::array<storage_t, detail::getSize_v<detail::getTx_t<Config>>>, struct Dummy>;
@@ -531,7 +531,7 @@ namespace Mcu::Stm {
             }
             template<bool Enable>
             static inline void rxEnable()
-                    requires(std::is_same_v<dmaChRW, void> && (Config::mode != Uarts::Mode::TxOnly)) {
+                    requires(std::is_void_v<dmaChRW> && (Config::mode != Uarts::Mode::TxOnly)) {
                 if constexpr (Enable) {
                     mBufferHasData = false;
                     mcuUart->CR1 |= USART_CR1_RE;
@@ -542,7 +542,7 @@ namespace Mcu::Stm {
             }
             template<bool Enable>
             static inline void rxEnable()
-                    requires(!std::is_same_v<dmaChRW, void> && (Config::mode != Uarts::Mode::TxOnly)) {
+                    requires(!std::is_void_v<dmaChRW> && (Config::mode != Uarts::Mode::TxOnly)) {
                 if constexpr(Enable) {
                     mBufferHasData = false;
                     mcuUart->CR1 |= USART_CR1_RE;
@@ -553,7 +553,7 @@ namespace Mcu::Stm {
                 }
             }
             static inline void startSend(const uint8_t n = Config::Tx::size)
-                    requires(!std::is_same_v<dmaChRW, void> && (Config::mode != Uarts::Mode::RxOnly)) {
+                    requires(!std::is_void_v<dmaChRW> && (Config::mode != Uarts::Mode::RxOnly)) {
                 if constexpr(Config::mode == Uarts::Mode::HalfDuplex) {
                     rxEnable<false>();
                 }
@@ -591,11 +591,11 @@ namespace Mcu::Stm {
                 return mActiveWriteBuffer;
             }
             static inline auto readBuffer(const auto f)
-                    requires((Config::mode != Uarts::Mode::TxOnly) && (std::is_same_v<adapter, void>)) {
+                    requires((Config::mode != Uarts::Mode::TxOnly) && (std::is_void_v<adapter>)) {
                 f(std::span{mActiveReadBuffer, (size_t)*mActiveReadCount});
             }
             static inline auto readBuffer()
-                    requires((Config::mode != Uarts::Mode::TxOnly) && (std::is_same_v<adapter, void>)) {
+                    requires((Config::mode != Uarts::Mode::TxOnly) && (std::is_void_v<adapter>)) {
                 return mActiveReadBuffer;
             }
             static inline uint16_t readCount() requires(Config::mode != Uarts::Mode::TxOnly) {
@@ -640,20 +640,20 @@ namespace Mcu::Stm {
                     }
                 }
                 static inline void onIdle(const auto f)
-                        requires(Config::Isr::idle && std::is_same_v<dmaChRW, void> && (Config::mode != Uarts::Mode::TxOnly)){
+                        requires(Config::Isr::idle && std::is_void_v<dmaChRW> && (Config::mode != Uarts::Mode::TxOnly)){
                     if (mcuUart->ISR & USART_ISR_IDLE) {
                         mcuUart->ICR = USART_ICR_IDLECF;
                         f();
                     }
                 }
                 static inline void onIdle(const auto f)
-                        requires(Config::Isr::idle && !std::is_same_v<dmaChRW, void> && (Config::mode != Uarts::Mode::TxOnly)) {
+                        requires(Config::Isr::idle && !std::is_void_v<dmaChRW> && (Config::mode != Uarts::Mode::TxOnly)) {
                     if (mcuUart->ISR & USART_ISR_IDLE) {
                         mcuUart->ICR = USART_ICR_IDLECF;
                         if (const uint16_t nRead = (Config::Rx::size - dmaChRW::counter()); nRead >= Config::Rx::idleMinSize) {
                             // Debug::Scoped<tp> _;
                             // f() -> bool, only reconfigure if parsing ok
-                            if (!std::is_same_v<adapter, void> || // if adapter != void: allways call the following
+                            if (!std::is_void_v<adapter> || // if adapter != void: allways call the following
                                 f(dmaChRW::memoryAddress(), nRead) ||
                                 (nRead == Config::Rx::size)
                                 ) {
@@ -831,7 +831,7 @@ namespace Mcu::Stm {
                 }
             }
             static inline void periodic()
-                    requires (useDma && !std::is_same_v<adapter, void> && (Config::mode != Uarts::Mode::TxOnly)) {
+                    requires (useDma && !std::is_void_v<adapter> && (Config::mode != Uarts::Mode::TxOnly)) {
                 const auto [hasData, count] = Mcu::Arm::Atomic::access([] static {
                     return std::pair{std::exchange(mBufferHasData, false), *mActiveReadCount};
                 });

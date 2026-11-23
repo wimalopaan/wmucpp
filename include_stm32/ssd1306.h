@@ -429,7 +429,7 @@ public:
         dc::template dir<AVR::Output>();
         dc::high();
         spi::init();
-        if constexpr(!std::is_same<reset, void>::value) {
+        if constexpr(!std::is_void_v<reset>) {
             reset::template dir<AVR::Output>();
             reset::high();
             reset::low();

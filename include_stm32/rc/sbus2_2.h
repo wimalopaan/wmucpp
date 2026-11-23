@@ -84,7 +84,7 @@ namespace RC::Protokoll::SBus2 {
             static inline constexpr uint8_t af = Mcu::Stm::AlternateFunctions::mapper_v<pin, uart, Mcu::Stm::AlternateFunctions::TX>;
 
             static inline void update() {
-                if constexpr(!std::is_same_v<src, void>) {
+                if constexpr(!std::is_void_v<src>) {
                     std::copy(std::begin(src::values()), std::end(src::values()), std::begin(output));
                 }
             }

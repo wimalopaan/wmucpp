@@ -231,7 +231,7 @@ namespace RC::Protokoll::Crsf {
                 mEnabled = b;
             }
             static inline void activateRouter(const bool b)
-                requires(!std::is_same_v<router, void>)
+                requires(!std::is_void_v<router>)
             {
                 mUseRouter = b;
             }
@@ -352,7 +352,7 @@ namespace RC::Protokoll::Crsf {
                         IO::outl<debug>("# telemetry enable");
                     });
                     mStateTick.on(updateTicks, []{
-                        if constexpr(!std::is_same_v<src, void>) {
+                        if constexpr(!std::is_void_v<src>) {
                             update();
                         }
                     });
@@ -408,7 +408,7 @@ namespace RC::Protokoll::Crsf {
                     //IO::outl<debug>("# fw to TX");
                     if (isExtendedPacket(data, length)) {
                         // IO::outl<debug>("# ext. fw to TX");
-                        if constexpr(std::is_same_v<router, void>) {
+                        if constexpr(std::is_void_v<router>) {
                             rewriteOutgoing(data, length);
                         }
                         else { // with router
@@ -491,7 +491,7 @@ namespace RC::Protokoll::Crsf {
                 }
             }
             static inline void handleIncoming() {
-                if constexpr(!std::is_same_v<dest, void>) {
+                if constexpr(!std::is_void_v<dest>) {
                     uart::readBuffer([](const auto& buffer){
                         const auto handlePacket = [](auto data) {
                             const uint8_t paylength = data[PacketIndex::length];
@@ -508,7 +508,7 @@ namespace RC::Protokoll::Crsf {
                                     }
                                 }
                                 if (data[PacketIndex::type] != (uint8_t)Type::RadioID) {
-                                    if constexpr(std::is_same_v<router, void>) {
+                                    if constexpr(std::is_void_v<router>) {
                                         rewriteIncoming(data);
                                     }
                                     else { // with router
@@ -532,7 +532,7 @@ namespace RC::Protokoll::Crsf {
                             }
                             else { // type < Ping
                                 // IO::outl<debug>("# telem");
-                                if constexpr(!std::is_same_v<dest, void>) {
+                                if constexpr(!std::is_void_v<dest>) {
                                     const uint8_t type = data[PacketIndex::type];
 
                                     if (type >= (uint8_t)Type::Ping) {
@@ -781,7 +781,7 @@ namespace RC::Protokoll::Crsf {
                 return false;
             }
             static inline void handleArduPilot(const auto& data) {
-                if constexpr(!std::is_same_v<dest, void>) {
+                if constexpr(!std::is_void_v<dest>) {
                     if (mTelemetryTemporaryOff || (mArduPilotMode == 0)) {
                         return;
                     }
@@ -859,7 +859,7 @@ namespace RC::Protokoll::Crsf {
             static inline void rewriteIncoming(auto& data) {
                 rewriteRxTxSource(data);
                 rewriteDestination(data);
-                if constexpr(std::is_same_v<router, void>) {
+                if constexpr(std::is_void_v<router>) {
                     IO::outl<debug>("# rew in");
                 }
                 else {
@@ -867,7 +867,7 @@ namespace RC::Protokoll::Crsf {
                 }
                 data[0] = (uint8_t)Address::StartByte;
                 recalculateCRC(data);
-                if constexpr(!std::is_same_v<dest, void>) {
+                if constexpr(!std::is_void_v<dest>) {
                     dest::enqueue(data);
                 }
             }
@@ -884,7 +884,7 @@ namespace RC::Protokoll::Crsf {
                 return Packet::hasValidHeader(std::span{data, size});
             }
             static inline void update() 
-                requires(!std::is_same_v<src, void>)
+                requires(!std::is_void_v<src>)
             { // channels to dest
                 if (mSource && mEnabled) {
                     messageBuffer::create_back((uint8_t)Type::Channels, [](auto& ta){

@@ -44,7 +44,7 @@ struct InputMapper {
             return stream2::value(ch);
             break;
         case 2: // Aux-Port
-            if constexpr(!std::is_same_v<stream3, void>) {
+            if constexpr(!std::is_void_v<stream3>) {
                 return stream3::value(ch);
             }
             else {

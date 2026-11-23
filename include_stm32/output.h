@@ -79,13 +79,13 @@ namespace IO {
     }
     template<typename Stream, typename... TT>
     constexpr inline void outl(const TT&... vv) {
-        if constexpr (!std::is_same_v<Stream, void>) {
+        if constexpr (!std::is_void_v<Stream>) {
             ((detail::out_impl<Stream>(vv)),..., detail::out_impl<Stream>('\n'));
         }
     }    
     template<typename Stream, typename... TT>
     constexpr inline void out(const TT&... vv) {
-        if constexpr(!std::is_same_v<Stream, void>) {
+        if constexpr(!std::is_void_v<Stream>) {
             ((detail::out_impl<Stream>(vv)),...);
         }
     }    

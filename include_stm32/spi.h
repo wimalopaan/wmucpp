@@ -92,8 +92,8 @@ namespace Mcu::Stm {
             using Ch_R = Config::rxDmaComponent;
             using Ch_W = Config::txDmaComponent;
 
-            // static inline constexpr bool txOnly = !std::is_same_v<Ch_W, void> && std::is_same_v<Ch_R, void>;
-            // static inline constexpr bool rxOnly = std::is_same_v<Ch_W, void> && !std::is_same_v<Ch_R, void>;
+            // static inline constexpr bool txOnly = !std::is_void_v<Ch_W> && std::is_void_v<Ch_R>;
+            // static inline constexpr bool rxOnly = std::is_void_v<Ch_W> && !std::is_void_v<Ch_R>;
 
             struct dmaWConfig {
                 using debug = Config::debug;
@@ -133,7 +133,7 @@ namespace Mcu::Stm {
 				else {
 					static_assert(false);
 				}
-				if constexpr(!std::is_same_v<dmaChR, void>) {
+				if constexpr(!std::is_void_v<dmaChR>) {
 					dmaChR::init();					
 				}
 				dmaChW::init();
@@ -181,14 +181,14 @@ namespace Mcu::Stm {
 			}
             static inline void fillSendBuffer(auto f) {
                 const uint16_t n = f(mTxData);
-				if constexpr(!std::is_same_v<dmaChR, void>) {
+				if constexpr(!std::is_void_v<dmaChR>) {
 					dmaChR::startRead(n, (uint32_t)&mcuSpi->DR, &mRxData[0], Spis::Properties<N>::dmamux_rx_src);
 				}
                 dmaChW::startWrite(n, (uint32_t)&mcuSpi->DR, &mTxData[0], Spis::Properties<N>::dmamux_tx_src);
             }
 			static inline void fillSendBufferContinously(auto f) {
                 const uint16_t n = f(mTxData);
-				if constexpr(!std::is_same_v<dmaChR, void>) {
+				if constexpr(!std::is_void_v<dmaChR>) {
 					dmaChR::circular();
 					dmaChR::startRead(n, (uint32_t)&mcuSpi->DR, &mRxData[0], Spis::Properties<N>::dmamux_rx_src);
 				}

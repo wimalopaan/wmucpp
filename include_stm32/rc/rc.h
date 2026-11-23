@@ -224,7 +224,7 @@ namespace RC {
                         mState = State::Undefined;
                         if (csum) {
                             ++mPackagesCounter;
-                            if constexpr (!std::is_same_v<Dbg, void>) {
+                            if constexpr (!std::is_void_v<Dbg>) {
                                 Dbg::toggle();
                             }
                             using std::swap;
@@ -328,7 +328,7 @@ namespace RC {
                     static inline uint8_t mPackets{};
                 };
                 
-                using debug = std::conditional_t<std::is_same_v<Debug, void>, NoDebug, Debug>;
+                using debug = std::conditional_t<std::is_void_v<Debug>, NoDebug, Debug>;
                 
                 using provider_list_extern = Meta::List<Providers...>;
         
@@ -372,7 +372,7 @@ namespace RC {
                         mFirstSensorNumber= sensor_number_t{};
                         mLastSensorNumber = sensor_number_t{};
                         mReceivedNumber   = sensor_number_t{};
-                        if constexpr(!std::is_same_v<DaisyChainEnable, void>) {
+                        if constexpr(!std::is_void_v<DaisyChainEnable>) {
                             DaisyChainEnable::off();
                         }
                         start();
@@ -578,7 +578,7 @@ namespace RC {
                     uart::baud(115200);
                     uart::halfDuplex();
 //                    uart::template init<Baud, AVR::HalfDuplex>();
-                    if constexpr(!std::is_same_v<DaisyChainEnable, void>) {
+                    if constexpr(!std::is_void_v<DaisyChainEnable>) {
                         DaisyChainEnable::init();
                     }
                     clear();
@@ -588,7 +588,7 @@ namespace RC {
                 }
 
                 inline static constexpr void clear() {
-                    if constexpr(!std::is_same_v<DaisyChainEnable, void>) {
+                    if constexpr(!std::is_void_v<DaisyChainEnable>) {
                         DaisyChainEnable::off();
                     }
                     pa::reset();
@@ -718,7 +718,7 @@ namespace RC {
                         case reply_state_t::DaisySet:
                             pa::start();
                             mReply = reply_state_t::Undefined;
-                            if constexpr(!std::is_same_v<DaisyChainEnable, void>) {
+                            if constexpr(!std::is_void_v<DaisyChainEnable>) {
                                 if (mLastSensorNumber) {
                                     DaisyChainEnable::on();
                                 }
@@ -1005,7 +1005,7 @@ namespace RC {
                         if (!mActive) return;
 
                         (++ticks).on(timeoutTicks, []{
-                            if constexpr(!std::is_same_v<dbg, void>) {
+                            if constexpr(!std::is_void_v<dbg>) {
                                 dbg::toggle();
                             }
                             usart::put(sbus_start);
@@ -1487,7 +1487,7 @@ namespace RC {
                 using state_type = std::conditional_t<useInterrupts, volatile State, State>;
                 
                 static inline void init() {
-//                    if constexpr(std::is_same_v<typename uart::component_type, void>) {
+//                    if constexpr(std::is_void_v<typename uart::component_type>) {
 //                        uart::template init<AVR::HalfDuplex>();
 //                    }
 //                    else {

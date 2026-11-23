@@ -632,7 +632,7 @@ namespace RC {
                         static inline void sendParameterInfo(const uint8_t pIndex, const uint8_t chunk) {
                             if (!mEnableReply) return;
                             IO::outl<debug>("# PI adr: ", (uint8_t)mExtendedDestination, " i: ", pIndex, " ch: ", chunk);
-                            if constexpr(!std::is_same_v<CB, void>) {
+                            if constexpr(!std::is_void_v<CB>) {
                                 const uint16_t pLength = CB::parameter(pIndex).size() + 4 + 2 + 2;
                                 if (pLength <= 64) {
                                     composeParameterInfo(pIndex, mReply);
@@ -650,7 +650,7 @@ namespace RC {
                         static inline void sendParameterInfo(const uint8_t pIndex, const uint8_t chunk) {
                             if (!mEnableReply) return;
                             IO::outl<debug>("# PI adr: ", (uint8_t)mExtendedDestination, " i: ", pIndex, " ch: ", chunk);
-                            if constexpr(!std::is_same_v<CB, void>) {
+                            if constexpr(!std::is_void_v<CB>) {
                                 mReply.clear();
                                 mReply.push_back(mExtendedDestination);
                                 mReply.push_back(mExtendedSource);
@@ -809,7 +809,7 @@ namespace RC {
                                 if (csum == b) {
                                     ++mLinkPackagesCounter;
                                     ++mPackagesCounter;
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::gotLinkStats();
                                     }
                                 }
@@ -828,7 +828,7 @@ namespace RC {
                                     ++mPackagesCounter;
                                     convert();
                                     responder::nextSlot();
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::gotChannels();
                                     }
                                 }
@@ -847,7 +847,7 @@ namespace RC {
                                     CB::gotPing();
                                     ++mPingPackagesCounter;
                                     ++mPackagesCounter;
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::disableTelemetry();
                                     }
                                     responder::resetSlot();
@@ -940,7 +940,7 @@ namespace RC {
                                     IO::outl<debug>("# PW ", (uint8_t)mExtendedDestination, " i: ", mParameterIndex, " src: ", (uint8_t)mExtendedSource);
                                     if (mExtendedDestination == responder::address()) {
                                         ++mParameterWritePackagesCounter;
-                                        if constexpr(!std::is_same_v<CB, void>) {
+                                        if constexpr(!std::is_void_v<CB>) {
                                             if (CB::isCommand(mParameterIndex)) {
                                                 responder::sendCommandResponse(mParameterIndex, mParameterValue);
                                             }
@@ -984,7 +984,7 @@ namespace RC {
                                     IO::outl<debug>("# Co ", (uint8_t)mExtendedDestination, " i: ", mParameterIndex, " src: ", (uint8_t)mExtendedSource);
                                     if (mCommandNoAddressCheck || (mExtendedDestination == responder::address())) {
                                         ++mCommandPackagesCounter;
-                                        if constexpr(!std::is_same_v<CB, void>) {
+                                        if constexpr(!std::is_void_v<CB>) {
                                             CB::command(mData);
                                         }
                                     }
@@ -1436,7 +1436,7 @@ namespace RC {
                         static inline void sendParameterInfo(const uint8_t pIndex) {
                             if (!mEnableReply) return;
                             IO::outl<debug>("# PI adr: ", (uint8_t)mExtendedDestination, " i: ", pIndex);
-                            if constexpr(!std::is_same_v<CB, void>) {
+                            if constexpr(!std::is_void_v<CB>) {
                                 mReply.clear();
                                 mReply.push_back(mExtendedDestination);
                                 mReply.push_back(mExtendedSource);
@@ -1562,7 +1562,7 @@ namespace RC {
                                 if (csum == b) {
                                     ++mLinkPackagesCounter;
                                     ++mPackagesCounter;
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::gotLinkStats();
                                     }
                                 }
@@ -1580,7 +1580,7 @@ namespace RC {
                                     ++mPackagesCounter;
                                     convert();
                                     Responder::nextSlot();
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::gotChannels();
                                     }
                                 }
@@ -1597,7 +1597,7 @@ namespace RC {
                                 if (csum == b) {
                                     ++mPingPackagesCounter;
                                     ++mPackagesCounter;
-                                    if constexpr(!std::is_same_v<CB, void>) {
+                                    if constexpr(!std::is_void_v<CB>) {
                                         CB::disableTelemetry();
                                     }
                                     Responder::resetSlot();
@@ -1683,7 +1683,7 @@ namespace RC {
                                     IO::outl<debug>("# PW ", (uint8_t)mExtendedDestination, " i: ", mParameterIndex, " src: ", (uint8_t)mExtendedSource);
                                     if (mExtendedDestination == Responder::address()) {
                                         ++mParameterWritePackagesCounter;
-                                        if constexpr(!std::is_same_v<CB, void>) {
+                                        if constexpr(!std::is_void_v<CB>) {
                                             if (CB::isCommand(mParameterIndex)) {
                                                 Responder::sendCommandResponse(mParameterIndex, mParameterValue);
                                             }
@@ -1722,7 +1722,7 @@ namespace RC {
                                     IO::outl<debug>("# Co ", (uint8_t)mExtendedDestination, " i: ", mParameterIndex, " src: ", (uint8_t)mExtendedSource);
                                     if (mCommandNoAddressCheck || (mExtendedDestination == Responder::address())) {
                                         ++mCommandPackagesCounter;
-                                        if constexpr(!std::is_same_v<CB, void>) {
+                                        if constexpr(!std::is_void_v<CB>) {
                                             CB::command(mData);
                                         }
                                     }
@@ -1904,7 +1904,7 @@ namespace RC {
                         }
 
                         static inline void sendCommandResponse(const uint8_t pIndex, const uint8_t value) {
-                            if (!std::is_same_v<debug, void>) {
+                            if (!std::is_void_v<debug>) {
                                 IO::outl<debug>("# sCR adr: ", (uint8_t)mExtendedDestination, " i: ", pIndex);
                             }
                             mReply.clear();
@@ -2146,11 +2146,11 @@ namespace RC {
                             }
                         break;
                         case State::ParameterWrite:
-                            if (!std::is_same_v<debug, void>) {
+                            if (!std::is_void_v<debug>) {
                                 IO::outl<debug>("# PW", (uint8_t)mExtendedDestination, " i: ", mParameterIndex);
                             }
                             if (mPayloadIndex >= mLength) {
-                                if (!std::is_same_v<debug, void>) {
+                                if (!std::is_void_v<debug>) {
                                     IO::outl<debug>("#PW", (uint8_t)mExtendedDestination, " i: ", mParameterIndex);
                                 }
                                 if (csum == b) {

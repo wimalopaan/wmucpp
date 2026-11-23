@@ -41,7 +41,7 @@ struct ExtiSlave {
         EXTI->FTSR1 |= (0x01 << N);
         EXTI->IMR1  |= (0x01 << N);
 
-        if constexpr(!std::is_same_v<inits, void>) {
+        if constexpr(!std::is_void_v<inits>) {
             inits::start();
         }
 

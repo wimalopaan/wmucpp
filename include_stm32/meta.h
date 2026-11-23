@@ -407,7 +407,7 @@ namespace Meta {
             template<typename I, typename C>
             inline static constexpr void at(const I index, const C& callable) {
                 if (index == I{0}) {
-                    if constexpr(!std::is_same_v<first, void>) {
+                    if constexpr(!std::is_void_v<first>) {
                         callable(Wrapper<first>{});
                     }
                 }

@@ -102,10 +102,10 @@ namespace Dsp {
         template<typename Config, typename CallBack = void, typename Global = void>
         struct PeakFind {
             enum class State {Low, TransUp, Above, TransDown, Found, Sync};
-            using return_type = std::conditional_t<std::is_same_v<Global, void>, void, Peak>;
+            using return_type = std::conditional_t<std::is_void_v<Global>, void, Peak>;
             
             return_type process(const float v) {
-                if constexpr(!std::is_same_v<Global, void>) {
+                if constexpr(!std::is_void_v<Global>) {
                     ++Global::globalCounter; // sample in Frame?
                 }
                 Peak p;
@@ -125,7 +125,7 @@ namespace Dsp {
                                 peakIntervalls[i] = d;
                             }
                         }
-                        if constexpr(!std::is_same_v<CallBack, void>) {
+                        if constexpr(!std::is_void_v<CallBack>) {
                             CallBack::process(peakIntervalls);
                         }
                         lastPeakCounter = std::nullopt;
@@ -174,7 +174,7 @@ namespace Dsp {
                     else {
                         if (stateCounter > (Config::nPulse / 4)) {
                             state = State::Found;
-                            if constexpr(!std::is_same_v<Global, void>) {
+                            if constexpr(!std::is_void_v<Global>) {
                                 p.pos = Global::globalCounter;
                                 p.value = max;
                             }
@@ -196,7 +196,7 @@ namespace Dsp {
                 if (oldState != state) {
                     stateCounter = 0;
                 }
-                if constexpr(!std::is_same_v<Global, void>) {
+                if constexpr(!std::is_void_v<Global>) {
                     return p;
                 }
             }
@@ -225,38 +225,38 @@ namespace Dsp {
         template<typename Config, typename Callback, typename Export = void>
         struct Demodulation {
             static void process(const Dsp::IQ v) {
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::input(v.i); 
                 }
                 const float vHigh = highPass.process(v.i);
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::highpass(vHigh); 
                 }
                 const float vMax = expMax.process(vHigh);
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::max(vMax); 
                 }
                 const float vNormMax = vHigh / (0.001 + vMax);
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::normMax(vMax); 
                 }
                 const float vChirp = chirpCorrelator.process(vNormMax);  
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::chirp(vChirp); 
                 }
                 const float vChirpS = vChirp * vChirp;
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::chirpS(vChirpS); 
                 }
                 const float vPeak = window.process(vChirpS); 
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::peak(vPeak); 
                 }
                 const float vPeakMax = peakMax.process(vPeak); 
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     Export::peakMax(vPeakMax); 
                 }
-                if constexpr (!std::is_same_v<Export, void>) {
+                if constexpr (!std::is_void_v<Export>) {
                     const Peak vPeakPos = peakFind.process(vPeak); 
                     Export::peakPos(vPeakPos); 
                 }

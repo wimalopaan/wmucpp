@@ -65,7 +65,7 @@ struct PwmAdapter {
     };
 
     static inline void set(const uint16_t v) {
-        if (!std::is_same_v<EEpromOffsetIndex, void>) {
+        if (!std::is_void_v<EEpromOffsetIndex>) {
             const int vv = std::clamp(v + (Storage::eeprom.esc_mid[getValue<EEpromOffsetIndex>::value] - 100), 172, 1812);
             Pwm::set(Channel - 1, vv);
         }

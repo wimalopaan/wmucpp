@@ -143,7 +143,7 @@ struct CrsfCallback {
     static inline std::array<char, 16> mWdgString = {};
 
     static inline void makeWdgString()
-        requires(!std::is_same_v<watchdog, void>)
+        requires(!std::is_void_v<watchdog>)
     {
 #ifdef USE_WATCHDOG_TEST
         auto [ptr, e] = std::to_chars(std::begin(mWdgString), std::end(mWdgString), watchdog::testCount());
@@ -162,7 +162,7 @@ struct CrsfCallback {
         return &mName[0];
     }
     static inline uint32_t serialNumber() {
-        if constexpr(!std::is_same_v<watchdog, void>) {
+        if constexpr(!std::is_void_v<watchdog>) {
             makeWdgString();
         }
         return mSerialNumber;

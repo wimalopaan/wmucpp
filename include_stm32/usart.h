@@ -189,7 +189,7 @@ namespace Mcu::Stm {
                         dmaSetupWrite(size, (uint32_t)&mWriteBuffer1[0]);
                     }
                     else {
-                        if constexpr(!std::is_same_v<dmaChRead, void>) {
+                        if constexpr(!std::is_void_v<dmaChRead>) {
                             dmaChRead::init();
                             dmaChRead::template msize<value_t>();
                             dmaChRead::template psize<value_t>();
@@ -201,7 +201,7 @@ namespace Mcu::Stm {
                                        Uarts::Properties<N>::dmamux_rx_src << DMAMUX_CxCR_DMAREQ_ID_Pos);
                             dmaChRead::enable(true);
                         }
-                        if constexpr (!std::is_same_v<dmaChWrite, void>) {
+                        if constexpr (!std::is_void_v<dmaChWrite>) {
                             dmaChWrite::init();
                             dmaChWrite::template msize<value_t>();
                             dmaChWrite::template psize<value_t>();
@@ -217,7 +217,7 @@ namespace Mcu::Stm {
                                        Uarts::Properties<N>::dmamux_tx_src << DMAMUX_CxCR_DMAREQ_ID_Pos);
                             // dmaChWrite::enable(true);
                         }
-                        if constexpr(std::is_same_v<dmaChRead, void> && std::is_same_v<dmaChWrite, void>) {
+                        if constexpr(std::is_void_v<dmaChRead> && std::is_void_v<dmaChWrite>) {
                             static_assert(false);
                         }
                     }
@@ -300,7 +300,7 @@ namespace Mcu::Stm {
                         f();
                     }
                 }
-                static inline void onIdleWithDma(const auto f) requires(!std::is_same_v<dmaChRead, void> && std::is_same_v<dmaChWrite, void>) {
+                static inline void onIdleWithDma(const auto f) requires(!std::is_void_v<dmaChRead> && std::is_void_v<dmaChWrite>) {
                     if (mcuUart->ISR & USART_ISR_IDLE) {
                         mcuUart->ICR = USART_ICR_IDLECF;
                         if (const uint16_t nRead = (size - dmaChRead::mcuDmaChannel->CNDTR); nRead >= minSize) {
@@ -750,7 +750,7 @@ namespace Mcu::Stm {
                     }
                 }
                 if (mcuUart->ISR & USART_ISR_RXNE_RXFNE) {
-                    if constexpr (std::is_same_v<PA, void>) {
+                    if constexpr (std::is_void_v<PA>) {
                         mReceiveData.push_back(ValueType(mcuUart->RDR));
                     }
                     else {

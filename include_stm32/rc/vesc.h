@@ -263,7 +263,7 @@ namespace RC::VESC {
                 }
 
                 static inline void readReply() {
-                    if constexpr(!std::is_same_v<tp, void>) {
+                    if constexpr(!std::is_void_v<tp>) {
                         tp::set();
                     }
                     const char* const data = (char*)uart::readBuffer();

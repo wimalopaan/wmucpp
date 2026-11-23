@@ -378,13 +378,13 @@ namespace RC::Protokoll::SumDV3 {
                         const uint8_t crcH = data[i++];
                         const uint8_t crcL = data[i++];
 
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::set();
                         }
                         if (cs == ((uint16_t(crcH) << 8) | crcL)) {
                             decodeV1(&data[3], nChannels);
                         }
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::reset();
                         }
                     }
@@ -397,13 +397,13 @@ namespace RC::Protokoll::SumDV3 {
                         [[maybe_unused]] const uint8_t command = data[i - 4];
                         [[maybe_unused]] const uint8_t subcmd = data[i - 3];
 
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::set();
                         }
                         if (cs == ((uint16_t(crcH) << 8) | crcL)) {
                             decodeV3(&data[3], Frame{fcode}, nChannels);
                         }
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::reset();
                         }
                     }
@@ -477,7 +477,7 @@ namespace RC::Protokoll::SumDV3 {
                 sw = (sw << 8) | *sptr++;
                 sw = (sw << 8) | *sptr++;
                 mSwitches = sw;
-                if constexpr(!std::is_same_v<callback, void>) {
+                if constexpr(!std::is_void_v<callback>) {
                     const uint64_t diff = mLastSwitches ^ sw;
                     callback::onSwitch(diff);
                 }

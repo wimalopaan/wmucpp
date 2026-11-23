@@ -173,7 +173,7 @@ namespace RC::Protokoll::SPort::V2 {
                     break;
                 case State::ReceiveOnline:
                     mEvent.on(Event::ReadReply, []{
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::set();
                             tp::reset();
                         }
@@ -298,7 +298,7 @@ namespace RC::Protokoll::SPort::V2 {
                             return 0;
                         });
                         break;
-                        if constexpr(!std::is_same_v<tp, void>) {
+                        if constexpr(!std::is_void_v<tp>) {
                             tp::set();
                             tp::reset();
                         }
@@ -346,7 +346,7 @@ namespace RC::Protokoll::SPort::V2 {
                 });
             }
             static inline bool validityCheck(const volatile uint8_t* const data, const uint16_t size) {
-                if constexpr(!std::is_same_v<tp, void>) {
+                if constexpr(!std::is_void_v<tp>) {
                     tp::set();
                     tp::reset();
                 }

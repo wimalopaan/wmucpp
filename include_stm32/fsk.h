@@ -169,19 +169,19 @@ namespace Dsp {
                     const uint16_t cs_p = mData[8] + (mData[9] << 8);
                     if (cs != cs_p) {
                         ++mErrors;
-                        if constexpr (!std::is_same_v<ErrorPin, void>) {
+                        if constexpr (!std::is_void_v<ErrorPin>) {
                             ErrorPin::set();
                         }
                     }
                     else { // ok
-                        if constexpr (!std::is_same_v<ErrorPin, void>) {
+                        if constexpr (!std::is_void_v<ErrorPin>) {
                             ErrorPin::reset();
                         }
-                        if constexpr(!std::is_same_v<Callback, void>) {
+                        if constexpr(!std::is_void_v<Callback>) {
                             Callback::process(mData);
                         }
                     }
-                    if constexpr (!std::is_same_v<Term, void>) {
+                    if constexpr (!std::is_void_v<Term>) {
                         IO::outl<Term>(mData[0], ',', mData[1], ',', mData[2], ',', mData[3], ',', mData[4], ',', mData[5], ',', mData[6], ',', mData[7], ',', (cs_p == cs) ? '+' : '-');
                     }
                     ++mPackages;
@@ -324,7 +324,7 @@ namespace Dsp {
                 Stats::process(v);
                 /*volatile */const IQ_Bands iq_bandpassed = Bandpass<Config>::process(v);        
                 
-                if constexpr(!std::is_same_v<Dac, void>) {
+                if constexpr(!std::is_void_v<Dac>) {
                     Dac::set(v.i + 2048);
 //                    if (out) {
 //                        Dac::set(iq_bandpassed.low.i + 2048);

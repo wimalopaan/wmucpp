@@ -144,7 +144,7 @@ namespace External {
             using buffer_t = Buffer;
             
             inline static bool process(const std::byte b) { 
-                if constexpr(!std::is_same_v<Buffer, void>) {
+                if constexpr(!std::is_void_v<Buffer>) {
                     if (Buffer::isActive()) {
                         Buffer::push(b);
                         return true;

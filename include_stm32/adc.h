@@ -486,7 +486,7 @@ namespace Mcu::Stm {
                     // MODIFY_REG(mcuAdc->CFGR , ADC_CFGR_EXTEN_Msk, (0b11 << ADC_CFGR_EXTEN_Pos)); // both
                 }
 
-                if constexpr(!std::is_same_v<DmaChannel, void>) {
+                if constexpr(!std::is_void_v<DmaChannel>) {
                     DmaChannel::init();
                     DmaChannel::template msize<uint16_t>();
                     DmaChannel::template psize<uint16_t>();
@@ -525,7 +525,7 @@ namespace Mcu::Stm {
                         return r;
                     }();
                 }
-                if constexpr(!std::is_same_v<ISRConfig, void>) {
+                if constexpr(!std::is_void_v<ISRConfig>) {
                     if constexpr(Meta::contains_v<ISRConfig, EndOfSequence>) {
                         mcuAdc->IER |= ADC_IER_EOSIE;
                     }
@@ -594,7 +594,7 @@ namespace Mcu::Stm {
 
                 mcuAdc->CHSELR = ((1 << Channels) | ...);
 
-                if constexpr(!std::is_same_v<DmaChannel, void>) {
+                if constexpr(!std::is_void_v<DmaChannel>) {
                     DmaChannel::init();
                     DmaChannel::template msize<uint16_t>();
                     DmaChannel::template psize<uint16_t>();
@@ -616,7 +616,7 @@ namespace Mcu::Stm {
                     mcuAdc->CFGR1 |= ADC_CFGR1_DMAEN;
                 }
 
-                if constexpr(!std::is_same_v<ISRConfig, void>) {
+                if constexpr(!std::is_void_v<ISRConfig>) {
                     if constexpr(Meta::contains_v<ISRConfig, EndOfSequence>) {
                         mcuAdc->IER |= ADC_IER_EOSIE;
                     }
@@ -719,7 +719,7 @@ namespace Mcu::Stm {
                     MODIFY_REG(mcuAdc->CFGR , ADC_CFGR_EXTEN_Msk, (0b01 << ADC_CFGR_EXTEN_Pos));
                 }
 
-                if constexpr(!std::is_same_v<DmaChannel, void>) {
+                if constexpr(!std::is_void_v<DmaChannel>) {
                     DmaChannel::init();
                     DmaChannel::template msize<uint16_t>();
                     DmaChannel::template psize<uint16_t>();
