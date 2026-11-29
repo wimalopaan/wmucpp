@@ -213,7 +213,7 @@ namespace Mcu::Stm {
                     mBitCount = mBitCount + 1;
                     if (mBitCount >= numberOfBits) {
                         mcuTimer->CR1 &= ~TIM_CR1_CEN;
-                        EXTI->IMR1 = (0x01 << N);
+                        EXTI->IMR1 |= (0x01 << N);
                         if constexpr(detail::getParity_v<Config> == Uarts::Parity::Even) {
                             mParityError |= (mParity != (mFrame & 0b01));
                         }
