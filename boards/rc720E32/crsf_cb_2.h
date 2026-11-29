@@ -603,7 +603,7 @@ private:
         "Pinging ...",
         "Finished pinging"
     };
-    static inline uint8_t mPingCommand = 0;
+    static inline std::array<uint8_t, 2> mPingCommand{};
     template<auto S>    
     static inline bool pingCb(const uint8_t v) {
         using srv = std::conditional_t<(S == 0), waveshare_1, waveshare_2>;
@@ -611,19 +611,19 @@ private:
         bool res = false;
         switch(step) {
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Click:
-            params[mPingCommand].options = mPingTexts[1];
+            params[mPingCommand[S]].options = mPingTexts[1];
             res = true;
             break;
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Confirmed:
-            params[mPingCommand].options = mPingTexts[2];
+            params[mPingCommand[S]].options = mPingTexts[2];
             srv::startPing();
             break;
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Cancel:
-            params[mPingCommand].options = mPingTexts[3];
+            params[mPingCommand[S]].options = mPingTexts[3];
             srv::stopPing();
             break;
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Query:
-            params[mPingCommand].options = mPingTexts[2];
+            params[mPingCommand[S]].options = mPingTexts[2];
             res = srv::isPinging();
             break;
         default:
@@ -1040,17 +1040,6 @@ private:
         addNode(p, Param_t{parent, PType::U8,  "Contiguous Switch Addresses", nullptr, &eeprom.switchAddressContiguous, 0, 1, [](const store_t){return true;}});
 		addNode(p, Param_t{parent, PType::Sel, "MPX-Switch Mode", "8(tri);16(bi)", &eeprom.mpx_mode, 0, 1, [](const store_t v){mpx1::modeTriState(v == 0); mpx2::modeTriState(v == 0); return true;}});
 
-        addNode(p, Param_t{parent, PType::Command, "Ping", mPingTexts[0], nullptr, 
-                           // 10, // timeout = 10 * 100ms 
-                           250, // timeout = 250ms
-                           0, [](const store_t v){
-                               return pingCb<0>(v);
-                           }
-                });
-        if constexpr (!countOnly) {
-            mPingCommand = p.size() - 1;
-        }
-
         addNode(p, Param_t{parent, PType::U8,  "Servo ID to be set", nullptr, &mIdToBeSet, 1, 250, [](const store_t){return false;}});
         addNode(p, Param_t{parent, PType::Command, "Set Servo ID", mSetIdTexts[0], nullptr, 
                            // 10, // timeout = 10 * 100ms 
@@ -1099,6 +1088,11 @@ private:
         
 #ifdef WAVESHARE_V4
         parent = addParent(p, Param_t{0, PType::Folder, "Serial Servos 1"});
+        addNode(p, Param_t{parent, PType::Command, "Ping", mPingTexts[0], nullptr,
+                           250, 0, [](const store_t v){return pingCb<0>(v);}});
+        if constexpr (!countOnly) {
+            mPingCommand[0] = p.size() - 1;
+        }
         addNode(p, Param_t{parent, PType::Info, "Servo 0:", &mServos[0][0][0]});
         addNode(p, Param_t{parent, PType::Info, "Servo 1:", &mServos[0][1][0]});
         addNode(p, Param_t{parent, PType::Info, "Servo 2:", &mServos[0][2][0]});
@@ -1108,6 +1102,11 @@ private:
         addNode(p, Param_t{parent, PType::Info, "Servo 6:", &mServos[0][6][0]});
         addNode(p, Param_t{parent, PType::Info, "Servo 7:", &mServos[0][7][0]});
         parent = addParent(p, Param_t{0, PType::Folder, "Serial Servos 2"});
+        addNode(p, Param_t{parent, PType::Command, "Ping", mPingTexts[0], nullptr,
+                           250, 0, [](const store_t v){return pingCb<1>(v);}});
+        if constexpr (!countOnly) {
+            mPingCommand[1] = p.size() - 1;
+        }
         addNode(p, Param_t{parent, PType::Info, "Servo 0:", &mServos[1][0][0]});
         addNode(p, Param_t{parent, PType::Info, "Servo 1:", &mServos[1][1][0]});
         addNode(p, Param_t{parent, PType::Info, "Servo 2:", &mServos[1][2][0]});
