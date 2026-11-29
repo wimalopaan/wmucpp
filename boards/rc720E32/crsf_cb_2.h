@@ -378,6 +378,9 @@ struct CrsfCallback {
             }
         }
         mEepromMode = prevMode;
+#ifdef WAVESHARE_V4
+        applyAllWaveShareSettings();
+#endif
     }
     static inline void serialize(const uint8_t index, auto& buffer, const RC::Protokoll::Crsf::V4::Lua::CmdStep step = RC::Protokoll::Crsf::V4::Lua::CmdStep::Idle) {
         params[index].serialize(buffer, params, step, index);
@@ -427,6 +430,95 @@ struct CrsfCallback {
     }    
 #endif
 private:
+#ifdef WAVESHARE_V4
+    static inline store_t mWaveSharePort = 0;
+    static inline store_t mWaveShareServo = 0;
+    static inline uint8_t mWaveShareTorqueParameter = 0;
+    static inline uint8_t mWaveShareSpeedParameter = 0;
+    static inline uint8_t mWaveShareGearParameter = 0;
+    static inline uint8_t mWaveShareModeParameter = 0;
+
+    static inline void bindWaveShareSettings(auto& parameterList) {
+        auto& setting = eeprom.servoSettings[mWaveSharePort][mWaveShareServo];
+        parameterList[mWaveShareTorqueParameter].value_ptr = &setting.torqueLimit;
+        parameterList[mWaveShareSpeedParameter].value_ptr = &setting.speed;
+        parameterList[mWaveShareGearParameter].value_ptr = &setting.gear;
+        parameterList[mWaveShareModeParameter].value_ptr = &setting.mode;
+    }
+    static inline bool selectWaveSharePort(const store_t value) {
+        mWaveSharePort = value;
+        bindWaveShareSettings(params);
+        return false;
+    }
+    static inline bool selectWaveShareServo(const store_t value) {
+        mWaveShareServo = value;
+        bindWaveShareSettings(params);
+        return false;
+    }
+    static inline bool setWaveShareTorque(const store_t value) {
+        const uint8_t servo = mWaveShareServo;
+        if (mWaveSharePort == 0) {
+            waveshare_1::torque(servo, 10 * value);
+        }
+        else {
+            waveshare_2::torque(servo, 10 * value);
+        }
+        return true;
+    }
+    static inline bool setWaveShareSpeed(const store_t value) {
+        const uint8_t servo = mWaveShareServo;
+        if (mWaveSharePort == 0) {
+            waveshare_1::speed(servo, 34 * value);
+        }
+        else {
+            waveshare_2::speed(servo, 34 * value);
+        }
+        return true;
+    }
+    static inline bool setWaveShareGear(const store_t value) {
+        const uint8_t servo = mWaveShareServo;
+        if (mWaveSharePort == 0) {
+            waveshare_1::gear(servo, value);
+        }
+        else {
+            waveshare_2::gear(servo, value);
+        }
+        return true;
+    }
+    static inline bool setWaveShareMode(const store_t value) {
+        const uint8_t servo = mWaveShareServo;
+        if (mWaveSharePort == 0) {
+            waveshare_1::enable(servo, value == 0);
+        }
+        else {
+            waveshare_2::enable(servo, value == 0);
+        }
+        return true;
+    }
+    static inline void applyWaveShareSettings(const uint8_t port, const uint8_t servo, const auto& setting) {
+        const uint16_t torque = 10 * setting.torqueLimit;
+        const uint16_t speed = 34 * setting.speed;
+        if (port == 0) {
+            waveshare_1::torque(servo, torque);
+            waveshare_1::speed(servo, speed);
+            waveshare_1::gear(servo, setting.gear);
+            waveshare_1::enable(servo, setting.mode == 0);
+        }
+        else {
+            waveshare_2::torque(servo, torque);
+            waveshare_2::speed(servo, speed);
+            waveshare_2::gear(servo, setting.gear);
+            waveshare_2::enable(servo, setting.mode == 0);
+        }
+    }
+    static inline void applyAllWaveShareSettings() {
+        for(uint8_t port = 0; port < eeprom.servoSettings.size(); ++port) {
+            for(uint8_t servo = 0; servo < eeprom.servoSettings[port].size(); ++servo) {
+                applyWaveShareSettings(port, servo, eeprom.servoSettings[port][servo]);
+            }
+        }
+    }
+#endif
     static inline constexpr std::array<const char*, 5> mWinchStepTexts {
         "Idle",
         "Set control to neutral",
@@ -846,20 +938,29 @@ private:
 
         parent = addParent(p, Param_t{0, PType::Folder, "Settings"});
 #ifdef WAVESHARE_V4
-        uint8_t parent2 = addParent(p, Param_t{parent, PType::Folder, "Servo 0@1"});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Torque Limit", .value_ptr = &eeprom.servoSettings[0][0].torqueLimit, .min = 1, .max = 100, .cb = [](const store_t v){waveshare_1::torque(0, (10 * v)); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Servo Speed", .value_ptr = &eeprom.servoSettings[0][0].speed, .min = 1, .max = 100, .cb = [](const store_t v){waveshare_1::speed(0, 34 * v); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Servo Gear", .value_ptr = &eeprom.servoSettings[0][0].gear, .min = 10, .max = 500, .cb = [](const store_t v){waveshare_1::gear(0, v); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::Sel, .name= "Servo Mode", .options = "Normal;Calib/Start", .value_ptr = &eeprom.servoSettings[0][0].mode, .min = 0, .max = 1, .cb = [](const store_t v){waveshare_1::enable(0, v == 0); return true;}});
+        uint8_t parent2 = addParent(p, Param_t{parent, PType::Folder, "WaveShare Servo"});
+        addNode(p, Param_t{parent2, PType::Sel, "Output", "Srv1;Srv2", &mWaveSharePort, 0, 1, [](const store_t v){return selectWaveSharePort(v);}});
+        addNode(p, Param_t{parent2, PType::U8, "Servo index", nullptr, &mWaveShareServo, 0, 7, [](const store_t v){return selectWaveShareServo(v);}});
+        if constexpr (!countOnly) {
+            mWaveShareTorqueParameter = p.size();
+        }
+        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Torque Limit", .value_ptr = &eeprom.servoSettings[0][0].torqueLimit, .min = 1, .max = 100, .cb = [](const store_t v){return setWaveShareTorque(v);}});
+        if constexpr (!countOnly) {
+            mWaveShareSpeedParameter = p.size();
+        }
+        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Servo Speed", .value_ptr = &eeprom.servoSettings[0][0].speed, .min = 1, .max = 100, .cb = [](const store_t v){return setWaveShareSpeed(v);}});
+        if constexpr (!countOnly) {
+            mWaveShareGearParameter = p.size();
+        }
+        addNode(p, Param_t{.parent = parent2, .type = PType::U16, .name = "Servo Gear", .value_ptr = &eeprom.servoSettings[0][0].gear, .min = 10, .max = 500, .cb = [](const store_t v){return setWaveShareGear(v);}});
+        if constexpr (!countOnly) {
+            mWaveShareModeParameter = p.size();
+        }
+        addNode(p, Param_t{.parent = parent2, .type = PType::Sel, .name= "Servo Mode", .options = "Normal;Calib/Start", .value_ptr = &eeprom.servoSettings[0][0].mode, .min = 0, .max = 1, .cb = [](const store_t v){return setWaveShareMode(v);}});
 
-        parent2 = addParent(p, Param_t{parent, PType::Folder, "Servo 1@1"});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Torque Limit", .value_ptr = &eeprom.servoSettings[0][1].torqueLimit, .min = 1, .max = 100, .cb = [](const store_t v){waveshare_1::torque(1, (10 * v)); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Servo Speed", .value_ptr = &eeprom.servoSettings[0][1].speed, .min = 1, .max = 100, .cb = [](const store_t v){waveshare_1::speed(1, 34 * v); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::U8, .name = "Servo Gear", .value_ptr = &eeprom.servoSettings[0][1].gear, .min = 10, .max = 500, .cb = [](const store_t v){waveshare_1::gear(1, v); return true;}});
-        addNode(p, Param_t{.parent = parent2, .type = PType::Sel, .name= "Servo Mode", .options = "Normal;Calib/Start", .value_ptr = &eeprom.servoSettings[0][1].mode, .min = 0, .max = 1, .cb = [](const store_t v){waveshare_1::enable(1, v == 0); return true;}});
-
-        addNode(p, Param_t{parent, PType::U8,  "Servo # for winch settings", nullptr, &mWinchId, 0, 8, [](const store_t){return false;}});
-        addNode(p, Param_t{parent, PType::Command, "Set Winch", mWinchTexts[0], nullptr, 
+        const uint8_t winchParent = addParent(p, Param_t{parent, PType::Folder, "Winch calibration"});
+        addNode(p, Param_t{winchParent, PType::U8, "Srv1 servo index", nullptr, &mWinchId, 0, 8, [](const store_t){return false;}});
+        addNode(p, Param_t{winchParent, PType::Command, "Calibrate travel", mWinchTexts[0], nullptr,
                            10, // timeout
                            0, [](const store_t v){
                                return winchCb<0>(v);
@@ -1029,6 +1130,9 @@ private:
     static inline params_t params = []{
         params_t p;
         fillParameters(p);
+#ifdef WAVESHARE_V4
+        bindWaveShareSettings(p);
+#endif
         return p;
     }();
     static inline const uint32_t uuid = Mcu::Stm::Uuid::get();
