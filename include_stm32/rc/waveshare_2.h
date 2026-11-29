@@ -125,6 +125,9 @@ namespace External::WaveShare {
                 etl::fill(mLastError, 0);
                 etl::fill(mFW, std::pair<uint8_t, uint8_t>{0, 0});
                 etl::fill(mHW, std::pair<uint8_t, uint8_t>{0, 0});
+                etl::fill(mLastPos, 0);
+                etl::fill(mTurns, 0);
+                etl::fill(mCircularMode, false);
                 mServoIDs.clear();
                 Mcu::Arm::Atomic::access([]{
                     mState = State::Init;
@@ -225,10 +228,23 @@ namespace External::WaveShare {
             static inline void zero() {
                 // mEvent = Event::ResetServo;
             }
-            // static inline void update() {
-            //     mCircularMode = true;
-            //     mPhi = polar::phi();
-            // }
+            static inline void update() {
+                if (!mCircularMode[0]) {
+                    mLastPos[0] = etl::normalize<4096>(mActualPos[0] + mOffset[0]);
+                    mTurns[0] = 0;
+                }
+                mCircularMode[0] = true;
+                mLastPhi[0] = mPhi[0];
+                mPhi[0] = polar::phi();
+                mEvent = Event::SetPosition;
+                const uint16_t d = std::abs(mLastPhi[0] - mPhi[0]);
+                if (d > 0) {
+                    callback::onStart(0, d);
+                }
+                else {
+                    callback::onStop(0);
+                }
+            }
             static inline void enable(const uint8_t s, const bool on) {
                 IO::outl<debug>("# WS enable[", s, "]: ", (uint8_t) on);
                 const uint32_t mask = (uint32_t{1} << s);
@@ -554,6 +570,8 @@ namespace External::WaveShare {
                                 mActualPos[i] += 4096;
                                 mOffset[i] -= 4096;
                             }
+                            mLastPos[i] = etl::normalize<4096>(mActualPos[i] + mOffset[i]);
+                            mTurns[i] = 0;
                         }
                         IO::outl<debug>("# WS prewait2 pos[0]: ", mActualPos[0], " pos[1]: ", mActualPos[1]);
                         IO::outl<debug>("# WS prewait2 o[0]: ", mOffset[0], " o[1]: ", mOffset[1]);
@@ -561,7 +579,12 @@ namespace External::WaveShare {
                     case State::Run:
                         break;
                     case State::SetPosition:
-                        setPositionLinear();
+                        if (mCircularMode[0]) {
+                            setPositionCircular();
+                        }
+                        else {
+                            setPositionLinear();
+                        }
                         break;
                     case State::ReadStatus:
                         syncReadStatus();
@@ -654,34 +677,32 @@ namespace External::WaveShare {
                 }
                 writeAllIds(0x2a, payload); 
             }
-            // static inline void setPosition() {
-            //     std::array<uint8_t, 6> payload;
-            //     const uint16_t po = etl::normalize<4096>(mPhi + mOffset);
-            //     int16_t d = po - mLastPos;
-            //     if (d >= 2048) {
-            //         mTurns -= 1;
-            //     }
-            //     else if (d <= -2048) {
-            //         mTurns += 1;
-            //     }
-            //     int32_t pa = std::clamp(po + mTurns * 4096, -6 * 4096, 6 * 4096);
-            //     const uint16_t s = std::abs(pa);
-            //     payload[2] = 0;
-            //     payload[3] = 0;
-            //     payload[4] = mSpeed;
-            //     payload[5] = mSpeed >> 8;
-            //     if (pa >= 0) {
-            //         payload[0] = s;
-            //         payload[1] = s >> 8;
-            //         send(mId, 0x2a, payload);
-            //     }
-            //     else if (pa < 0) {
-            //         payload[0] = s;
-            //         payload[1] = (s >> 8) | 0x80 ; // neg. direction
-            //         send(mId, 0x2a, payload);
-            //     }
-            //     mLastPos = po;
-            // }
+            static inline void setPositionCircular() {
+                if (mServoIDs.size() == 0) {
+                    return;
+                }
+                constexpr uint8_t s = 0;
+                std::array<uint8_t, 6> payload{};
+                const uint16_t po = etl::normalize<4096>(mPhi[s] + mOffset[s]);
+                const int16_t d = po - mLastPos[s];
+                if (d >= 2048) {
+                    mTurns[s] = std::max<int8_t>(-6, mTurns[s] - 1);
+                }
+                else if (d <= -2048) {
+                    mTurns[s] = std::min<int8_t>(6, mTurns[s] + 1);
+                }
+                const int32_t pa = std::clamp<int32_t>(po + mTurns[s] * 4096, -6 * 4096, 6 * 4096);
+                const uint16_t position = std::abs(pa);
+                payload[0] = position;
+                payload[1] = position >> 8;
+                if (pa < 0) {
+                    payload[1] |= 0x80;
+                }
+                payload[4] = mSpeed[s];
+                payload[5] = mSpeed[s] >> 8;
+                send(mServoIDs[s], 0x2a, payload);
+                mLastPos[s] = po;
+            }
             static inline void sendPing(const uint8_t id) {
                 static_assert(6 <= UartConfig::Tx::size);
                 mLastServoCommand = ServoCommand::Ping;
