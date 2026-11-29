@@ -108,7 +108,14 @@ namespace RC {
                             else if (srcAddress == (uint8_t)RC::Protokoll::Crsf::V4::Address::Handset) {
                                 if (realm == (uint8_t)RC::Protokoll::Crsf::V4::CommandType::Switch) {
                                     if (cmd == (uint8_t)RC::Protokoll::Crsf::V4::SwitchCommand::Set4M) {
+                                        if (paylength < 7) {
+                                            return;
+                                        }
                                         const uint8_t count = payload[7];
+                                        const uint16_t requiredLength = 7u + 3u * uint16_t(count);
+                                        if (paylength < requiredLength) {
+                                            return;
+                                        }
                                         for(uint8_t i = 0; i < count; ++i) {
                                             const uint8_t address = payload[8 + 3 * i];
                                             const uint16_t sw = (payload[9 + 3 * i] << 8) + payload[10 + 3 * i];
@@ -172,7 +179,14 @@ namespace RC {
                         if ((srcAddress == (uint8_t)RC::Protokoll::Crsf::V4::Address::Handset) && (destAddress >= 0xc0) && (destAddress <= 0xcf)) {
                             if (realm == (uint8_t)RC::Protokoll::Crsf::V4::CommandType::Switch) {
                                 if (cmd == (uint8_t)RC::Protokoll::Crsf::V4::SwitchCommand::Set4M) {
+                                    if (paylength < 7) {
+                                        return;
+                                    }
                                     const uint8_t count = payload[7];
+                                    const uint16_t requiredLength = 7u + 3u * uint16_t(count);
+                                    if (paylength < requiredLength) {
+                                        return;
+                                    }
                                     for(uint8_t i = 0; i < count; ++i) {
                                         const uint8_t swAddress = payload[8 + 3 * i];
                                         const uint16_t sw = (payload[9 + 3 * i] << 8) + payload[10 + 3 * i];

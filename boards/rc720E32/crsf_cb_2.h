@@ -177,7 +177,7 @@ struct CrsfCallback {
         return params.size() - 1;
     }
     // refactor to own class
-    static inline void command(const auto& data, const uint8_t /*payload*/) {
+    static inline void command(const auto& data, const uint8_t paylength) {
         // const uint8_t destAddress = data[3];
         const uint8_t srcAddress = data[4];
         const uint8_t realm = data[5];
@@ -206,7 +206,14 @@ struct CrsfCallback {
                     }
                 }
                 else if (cmd == (uint8_t)RC::Protokoll::Crsf::V4::SwitchCommand::Set4M) {
+                    if (paylength < 7) {
+                        return;
+                    }
                     const uint8_t count = data[7];
+                    const uint16_t requiredLength = 7u + 3u * uint16_t(count);
+                    if (paylength < requiredLength) {
+                        return;
+                    }
                     for(uint8_t i = 0; i < count; ++i) {
                         const uint8_t swAddress = data[8 + 3 * i];
                         const uint16_t sw = (data[9 + 3 * i] << 8) + data[10 + 3 * i];
@@ -291,11 +298,18 @@ struct CrsfCallback {
                     }
                 }
                 else if (cmd == 0x0a) { // setRGB
+                    if (paylength < 8) {
+                        return;
+                    }
+                    const uint8_t count = data[8];
+                    const uint16_t requiredLength = 8u + 2u * uint16_t(count);
+                    if ((count > 8) || (paylength < requiredLength)) {
+                        return;
+                    }
                     const uint8_t minLedAddress = eeprom.switchAddress + 8;
                     const uint8_t maxLedAddress = eeprom.switchAddress + 8 + 7;
                     const uint8_t swAddress = data[7];
-                    const uint8_t count = data[8];
-                    if ((swAddress >= minLedAddress) && (swAddress <= maxLedAddress) && (count <= 8)) {
+                    if ((swAddress >= minLedAddress) && (swAddress <= maxLedAddress)) {
                         IO::outl<debug>("# Switch setRGB address: ", swAddress);
                         const uint8_t swGroup = (swAddress - minLedAddress) & 0x07;;
                         for(uint8_t i = 0; i < count; ++i) {
@@ -329,22 +343,26 @@ struct CrsfCallback {
                     }
                 }
                 else if (cmd == (uint8_t)RC::Protokoll::Crsf::V4::SwitchCommand::RequestConfigItem) {
+                    if (paylength < 8) {
+                        return;
+                    }
                     const uint8_t swAddress = data[7];
                     const uint8_t item = data[8];
-                    if (eeprom.switchAddress == swAddress) {
-                        IO::outl<debug>("# Cmd Req: ", item, " adr: ", swAddress, " name: ", eeprom.switches[item].name);
-                        messageBuffer::create_back((uint8_t)RC::Protokoll::Crsf::V4::Type::ArduPilot, [&](auto& d){
-                            d.push_back(RC::Protokoll::Crsf::V4::Address::Handset);
-                            d.push_back((uint8_t)eeprom.address);
-                            d.push_back(RC::Protokoll::Crsf::V4::ArduPilotTunnel::Switch::AppId);
-                            d.push_back((uint8_t)eeprom.switchAddress);
-                            d.push_back(RC::Protokoll::Crsf::V4::ArduPilotTunnel::Switch::Type::ConfigItem);
-                            d.push_back(item);
-                            etl::push_back_ntbs(&eeprom.switches[item].name[0], d);
-                            d.push_back(eeprom.switches[item].ls);
-                            d.push_back(eeprom.switches[item].type);
-                        });
+                    if ((eeprom.switchAddress != swAddress) || (item >= eeprom.switches.size())) {
+                        return;
                     }
+                    IO::outl<debug>("# Cmd Req: ", item, " adr: ", swAddress, " name: ", eeprom.switches[item].name);
+                    messageBuffer::create_back((uint8_t)RC::Protokoll::Crsf::V4::Type::ArduPilot, [&](auto& d){
+                        d.push_back(RC::Protokoll::Crsf::V4::Address::Handset);
+                        d.push_back((uint8_t)eeprom.address);
+                        d.push_back(RC::Protokoll::Crsf::V4::ArduPilotTunnel::Switch::AppId);
+                        d.push_back((uint8_t)eeprom.switchAddress);
+                        d.push_back(RC::Protokoll::Crsf::V4::ArduPilotTunnel::Switch::Type::ConfigItem);
+                        d.push_back(item);
+                        etl::push_back_ntbs(&eeprom.switches[item].name[0], d);
+                        d.push_back(eeprom.switches[item].ls);
+                        d.push_back(eeprom.switches[item].type);
+                    });
                 }
             }
         }
