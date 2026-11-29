@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+= RC720E32 (STM32G0B1)
+:toc:
+:toclevels: 3
+:sectnums:
+:lang: en
+
+Language: link:README.adoc[Deutsch] | *English*
+
+This directory contains firmware for the RC720E32 board with an STM32G0B1. It receives RC channels and device configuration over CRSF and provides two ESC and two servo connectors with runtime-selectable functions. Other connectors can be configured for functions including a CRSF relay, GPS, SBus or Bluetooth.
+
+The actual feature set depends on the selected CRSF configuration, connected peripherals and compile-time options. This firmware documentation does not replace the schematic or verification of electrical interfaces.
+
+== Source and hardware mapping
+
+[cols="1,3",options="header"]
+|===
+| File | Contents
+| link:rc720E32_02.cc[`rc720E32_02.cc`]
+| Entry point, build options, interrupt handlers and `_sbrk()`.
+| link:devices_2.h[`devices_2.h`]
+| MCU, pin, UART, DMA, timer and device mappings.
+| link:gfsm_2.h[`gfsm_2.h`]
+| State machine, connection monitoring and periodic operations.
+| `output_*.h`, `inputmapper.h`
+| Selection and routing for servo, ESC, relay and AUX functions.
+| link:eeprom.h[`eeprom.h`], link:storage.h[`storage.h`], link:storage_format.h[`storage_format.h`]
+| Configuration schema, flash access and hardware-independent record/CRC format.
+| link:link_g0b1.ld[`link_g0b1.ld`]
+| Flash and RAM layout, including the reserved configuration page.
+|===
+
+=== Connectors and peripherals
+
+The complete pin mapping and alternate functions are defined in `devices_2.h`. The mappings below describe the firmware, not the electrical ratings or connector pinout of a particular board revision.
+
+[cols="1,2,3",options="header"]
+|===
+| Function | Peripheral / pins | Notes
+| Main CRSF input | USART1, PA9 / PA10 | CRSF receiver; DMA is used for transmission and reception.
+| ESC 1 | USART2 or PWM | Firmware choices include PWM, ESCape32, VESC and SBus.
+| ESC 2 | USART3 or PWM | Bluetooth is also supported by the firmware.
+| Servo 1 / 2 | PB0 / PA4 | Depending on selection: PWM, WaveShare servo, feedback servo, S.Port, multiplex or WS2812B output.
+| AUX | USART4, PA1 / PA0 | Firmware options include CRSF relay, GPS, Bluetooth and software SBus reception.
+| Relay connector | LPUART2, PC6 | Depending on selection: CRSF relay, SBus/SBus2, CPPM, IBus or SumDV3.
+| Debug | LPUART1, PA3 | `SERIAL_DEBUG` is enabled in the current build; PA3 is also used as the ESC 1 telemetry pin.
+| Sensors | I2C3, PB4 / PB3 | Drivers are provided for a QMC5883L compass and MPU6050 accelerometer.
+| Analog servo feedback | ADC1, channels 5 and 6 | Used by the feedback-servo functions.
+|===
+
+[WARNING]
+====
+`SERIAL_DEBUG` sends debug output over PA3, also labelled TLM1. For normal ESC 1 telemetry operation, check the compile option in `rc720E32_02.cc` and disable it if necessary.
+
+Verify pinout, signal levels, supply and driver circuitry against the schematic for the actual board revision before connecting it. Do not connect motors, relays or other loads directly to MCU GPIOs.
+====
+
+== Features
+
+Output functions are selected in the CRSF device menu. Not every firmware option is suitable for every connected device; enable only the operating mode that matches the hardware on each connector.
+
+[cols="1,3",options="header"]
+|===
+| Area | Firmware operating modes
+| Servo 1 / 2 | Analog feedback, PWM feedback, WaveShare serial, PWM, S.Port, CPPM multiplex, WS2812B or disabled.
+| ESC 1 / 2 | PWM, ESCape32 serial, ESCape32 ASCII, VESC serial, SBus or disabled. ESC 2 can also use Bluetooth.
+| Relay | CRSF relay, SBus/SBus2 output, CPPM input, IBus, SBus or SumDV3 input, and SumDV3 output.
+| AUX | CRSF relay, GPS, software SBus input, Bluetooth or disabled; the SBus selection can also use S.Port.
+| Input routing | Main CRSF, relay, AUX SBus and Bluetooth inputs can be used as sources for channel processing.
+|===
+
+=== Servo and ESC mapping
+
+The mapping below applies when the WaveShare servo and ESC outputs are configured accordingly. The listed channels are the defaults; the Schottel channels can be changed in the device menu.
+
+[cols="1,2,2,2,2,2",options="header"]
+|===
+| Mode | RC inputs | Servo 1 / Srv1 | ESC 1 | Servo 2 / Srv2 | ESC 2
+| Schottel
+| Schottel 1: CH1 f/b + CH2 l/r; Schottel 2: CH3 f/b + CH4 l/r
+| Schottel 1 angle drives the first detected WaveShare servo on Srv1.
+| Thrust from Schottel 1.
+| Schottel 2 angle drives the first detected WaveShare servo on Srv2.
+| Thrust from Schottel 2.
+| Cruise controller
+| CH1–CH16
+| Servo index 0 receives CH1, index 1 CH2, and so on.
+| Main channel is selected by “Schottel 1: f/b” (default CH1); additional channels are passed through depending on the ESC driver.
+| Same mapping as Srv1: servo index 0 receives CH1, index 1 CH2, and so on.
+| Main channel is selected by “Schottel 2: f/b” (default CH3); additional channels are passed through depending on the ESC driver.
+|===
+
+In cruise-controller mode, both WaveShare outputs use the same channel mapping. Servo indices start at 0 and refer to positions in the servo list discovered at startup; the actual IDs are shown under “Serial Servos 1/2”. In Schottel mode, only the first detected WaveShare servo on each output is driven.
+
+Input selection and connection state are managed by the state machine in `gfsm_2.h`. Its states include initialization, I2C scanning, baud-rate detection, connected and disconnected operation, direct mode and calibration.
+
+The current build enables `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` and `SERIAL_DEBUG`. `CRSF_ADDRESS` is set to 192; `SW_VERSION` is 36 and `HW_VERSION` is 2. Build options are at the start of `rc720E32_02.cc`.
+
+== Flash configuration
+
+The configuration is stored in a dedicated 2 KiB flash page. The format in `storage_format.h` contains a magic value, format version, payload length and CRC. The CRC is calculated over fields in a fixed order, not over struct padding.
+
+Valid records are loaded at startup. Invalid or unsupported records cause the firmware to use defaults. Older raw configurations are detected on a best-effort basis and migrated to the current format at startup. There is only one storage slot: an interrupted or failed write can invalidate the previous configuration.
+
+From this directory, run the hardware-independent format tests with:
+
+[source,console]
+----
+make -C tests check
+----
+
+== Building and flashing the firmware
+
+The ARM GCC toolchain with C++26 support and the STM32CubeG0/CMSIS files referenced by the Makefile are required. The complete wmucpp repository is needed.
+
+Build from this directory:
+
+[source,console]
+----
+make -j2
+----
+
+This produces `build/rc720E32_02.elf` and `build/rc720E32_02.bin`. `make clean` removes the build directory. The Makefile targets the STM32G0B1 Cortex-M0+ and uses `link_g0b1.ld`.
+
+Example command for flashing a correctly built firmware with ST-Link:
+
+[source,console]
+----
+st-flash --reset --connect-under-reset write build/rc720E32_02.bin 0x08000000
+----
+
+After changing firmware, recheck saved device settings and the behavior of all connected outputs. In particular, test link loss, baud rate and selected input/output protocols on the actual hardware.
+
+== Troubleshooting and limitations
+
+[cols="1,3",options="header"]
+|===
+| Symptom | Check
+| No CRSF device or channels | USART1 wiring, crossed TX/RX lines, common ground, receiver setup and CRSF address.
+| ESC or servo does not respond | Device-menu operating mode, matching wiring, supply and signal levels.
+| ESC telemetry 1 is missing or debug characters appear | `SERIAL_DEBUG` uses PA3/TLM1.
+| GPS, relay or Bluetooth is inactive | AUX/relay operating mode, active UART and associated pin mapping.
+| Configuration falls back to defaults | Check the flash record, format version and CRC; an interrupted write can invalidate the single configuration page.
+|===
+
+The firmware is licensed under GPL-3.0-or-later. Hardware documentation is subject to the license and documentation terms of the relevant board project.

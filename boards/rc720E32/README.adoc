@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+= RC720E32 (STM32G0B1)
+:toc:
+:toclevels: 3
+:sectnums:
+:lang: de
+
+Sprache: *Deutsch* | link:README.en.adoc[English]
+
+Dieses Verzeichnis enthält die Firmware für das Board RC720E32 mit STM32G0B1. Die Firmware empfängt RC-Kanäle und Gerätekonfiguration über CRSF und stellt zwei ESC- sowie zwei Servoanschlüsse mit zur Laufzeit auswählbaren Funktionen bereit. Weitere Anschlüsse können unter anderem als CRSF-Relay, GPS-, SBus- oder Bluetooth-Schnittstelle verwendet werden.
+
+Der tatsächliche Funktionsumfang hängt von der gewählten CRSF-Konfiguration, den angeschlossenen Geräten und den Compile-Optionen ab. Die Firmwarebeschreibung ersetzt weder Schaltplan noch Prüfung der elektrischen Schnittstellen.
+
+== Quellcode und Hardwarezuordnung
+
+[cols="1,3",options="header"]
+|===
+| Datei | Inhalt
+| link:rc720E32_02.cc[`rc720E32_02.cc`]
+| Einstiegspunkt, Build-Optionen, Interrupt-Handler und `_sbrk()`.
+| link:devices_2.h[`devices_2.h`]
+| MCU-, Pin-, UART-, DMA-, Timer- und Gerätezuordnung.
+| link:gfsm_2.h[`gfsm_2.h`]
+| Zustandsmaschine, Verbindungsüberwachung und periodische Abläufe.
+| `output_*.h`, `inputmapper.h`
+| Auswahl und Zuordnung der Servo-, ESC-, Relay- und AUX-Funktionen.
+| link:eeprom.h[`eeprom.h`], link:storage.h[`storage.h`], link:storage_format.h[`storage_format.h`]
+| Konfigurationsschema, Flash-Zugriff und hardwarefreies Datensatz-/CRC-Format.
+| link:link_g0b1.ld[`link_g0b1.ld`]
+| Flash- und RAM-Layout einschließlich reservierter Konfigurationsseite.
+|===
+
+=== Anschlüsse und Peripherie
+
+Die Pinbelegung und Alternate Functions stehen vollständig in `devices_2.h`. Die folgenden Zuordnungen beschreiben die Firmware, nicht die elektrische Belastbarkeit oder Steckerbelegung einer konkreten Platinenrevision.
+
+[cols="1,2,3",options="header"]
+|===
+| Funktion | Peripherie / Pins | Hinweise
+| CRSF-Haupteingang | USART1, PA9 / PA10 | CRSF-Receiver; DMA für Senden und Empfangen.
+| ESC 1 | USART2 beziehungsweise PWM | Auswahl unter anderem zwischen PWM, ESCape32, VESC und SBus.
+| ESC 2 | USART3 beziehungsweise PWM | Zusätzlich Bluetooth-Unterstützung in der Firmware.
+| Servo 1 / 2 | PB0 / PA4 | Je nach Auswahl PWM, WaveShare-Servo, Feedback-Servo, S.Port, Multiplex- oder WS2812B-Ausgabe.
+| AUX | USART4, PA1 / PA0 | Firmwareoptionen umfassen CRSF-Relay, GPS, Bluetooth und SBus-Softwareempfang.
+| Relay-Anschluss | LPUART2, PC6 | Je nach Auswahl CRSF-Relay, SBus/SBus2, CPPM, IBus oder SumDV3.
+| Debug | LPUART1, PA3 | `SERIAL_DEBUG` ist im aktuellen Build aktiviert; PA3 wird zugleich als ESC-1-Telemetriepin verwendet.
+| Sensoren | I2C3, PB4 / PB3 | Treiber für QMC5883L-Kompass und MPU6050-Beschleunigungssensor.
+| Analoge Servo-Feedbacks | ADC1, Kanäle 5 und 6 | Für die Feedback-Servo-Funktionen.
+|===
+
+[WARNING]
+====
+`SERIAL_DEBUG` gibt Debugdaten über PA3 aus, der auch als TLM1 geführt wird. Für den normalen Betrieb mit ESC-1-Telemetrie die Compile-Option in `rc720E32_02.cc` prüfen und gegebenenfalls deaktivieren.
+
+Vor dem Anschluss die Pinbelegung, Signalpegel, Versorgung und Treiberbeschaltung anhand des zur Platinenrevision passenden Schaltplans verifizieren. Motoren, Relais und andere Lasten nicht direkt an MCU-GPIOs anschließen.
+====
+
+== Funktionen
+
+Die Ausgangsfunktionen werden im CRSF-Gerätemenü ausgewählt. Nicht jede Firmwareoption passt zu jeder angeschlossenen Hardware; pro Anschluss darf nur die passende Betriebsart aktiviert werden.
+
+[cols="1,3",options="header"]
+|===
+| Bereich | In der Firmware vorgesehene Betriebsarten
+| Servo 1 / 2 | Analoges Feedback, PWM-Feedback, WaveShare-Serial, PWM, S.Port, CPPM-Multiplex, WS2812B oder deaktiviert.
+| ESC 1 / 2 | PWM, ESCape32-Serial, ESCape32-ASCII, VESC-Serial, SBus oder deaktiviert. ESC 2 kann außerdem Bluetooth verwenden.
+| Relay | CRSF-Relay, SBus/SBus2-Ausgabe, CPPM-Eingang, IBus-, SBus- oder SumDV3-Eingang sowie SumDV3-Ausgabe.
+| AUX | CRSF-Relay, GPS, SBus-Softwareeingang, Bluetooth oder deaktiviert; in der SBus-Auswahl kann zusätzlich S.Port verwendet werden.
+| Eingangszuordnung | Haupt-CRSF, Relay, AUX-SBus und Bluetooth-Eingänge können als Quellen für die Kanalverarbeitung dienen.
+|===
+
+=== Servo- und ESC-Zuordnung
+
+Die folgende Zuordnung gilt bei entsprechend konfigurierten WaveShare-Servo- und ESC-Ausgängen. Die angegebenen Kanäle sind die Standardwerte; die Schottelkanäle können im Gerätemenü geändert werden.
+
+[cols="1,2,2,2,2,2",options="header"]
+|===
+| Betriebsart | RC-Eingaben | Servo 1 / Srv1 | ESC 1 | Servo 2 / Srv2 | ESC 2
+| Schottel
+| Schottel 1: CH1 f/b + CH2 l/r; Schottel 2: CH3 f/b + CH4 l/r
+| Winkel von Schottel 1 an den ersten erkannten WaveShare-Servo an Srv1.
+| Schub von Schottel 1.
+| Winkel von Schottel 2 an den ersten erkannten WaveShare-Servo an Srv2.
+| Schub von Schottel 2.
+| Cruisecontroller
+| CH1–CH16
+| Servoindex 0 erhält CH1, Index 1 CH2 usw.
+| Hauptkanal aus „Schottel 1: f/b“ (Vorgabe CH1); weitere Kanäle werden abhängig vom ESC-Treiber durchgereicht.
+| Wie Srv1: Servoindex 0 erhält CH1, Index 1 CH2 usw.
+| Hauptkanal aus „Schottel 2: f/b“ (Vorgabe CH3); weitere Kanäle werden abhängig vom ESC-Treiber durchgereicht.
+|===
+
+Im Cruisecontroller-Modus gilt dasselbe Kanalraster für beide WaveShare-Ausgänge. Der Servoindex zählt ab 0 und bezeichnet die Position in der beim Start erkannten Servo-Liste; die tatsächlichen IDs stehen unter „Serial Servos 1/2“. Im Schottelmodus wird je Servoausgang nur der erste erkannte WaveShare-Servo angesteuert.
+
+Die Eingangsauswahl und der Verbindungszustand werden durch die Zustandsmaschine in `gfsm_2.h` verwaltet. Dazu gehören unter anderem Initialisierung, I2C-Suche, Baudratenerkennung, verbundener und nicht verbundener Betrieb, Direktmodus sowie Kalibrierungszustände.
+
+Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 36 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
+
+== Konfiguration im Flash
+
+Die Konfiguration liegt in einer dedizierten Flash-Seite von 2 KiB. Das Format in `storage_format.h` enthält Magic, Formatversion, Nutzdatenlänge und CRC. Die CRC wird in festgelegter Feldreihenfolge berechnet, nicht über Struct-Padding.
+
+Beim Start werden gültige Datensätze geladen. Ungültige oder nicht unterstützte Datensätze führen zu Standardwerten. Ältere rohe Konfigurationen werden best-effort erkannt und beim Start in das aktuelle Format migriert. Es gibt nur einen Speicherplatz: Wird ein Schreibvorgang unterbrochen oder schlägt er fehl, kann die vorherige Konfiguration verloren gehen.
+
+Die hardwarefreien Format-Tests laufen aus diesem Verzeichnis mit:
+
+[source,console]
+----
+make -C tests check
+----
+
+== Firmware bauen und übertragen
+
+Benötigt werden die ARM-GCC-Toolchain mit C++26-Unterstützung sowie die im Makefile referenzierten STM32CubeG0-/CMSIS-Dateien. Das vollständige wmucpp-Repository wird benötigt.
+
+Aus diesem Verzeichnis bauen:
+
+[source,console]
+----
+make -j2
+----
+
+Dabei entstehen `build/rc720E32_02.elf` und `build/rc720E32_02.bin`. `make clean` entfernt das Build-Verzeichnis. Das Makefile verwendet den STM32G0B1, Cortex-M0+ und `link_g0b1.ld`.
+
+Beispiel für das Übertragen einer passend gebauten Firmware mit ST-Link:
+
+[source,console]
+----
+st-flash --reset --connect-under-reset write build/rc720E32_02.bin 0x08000000
+----
+
+Nach einem Firmwarewechsel die gespeicherten Geräteeinstellungen und das Verhalten aller verwendeten Ausgänge erneut prüfen. Insbesondere Verbindungsausfall, Baudrate und ausgewählte Ein-/Ausgangsprotokolle am realen Aufbau testen.
+
+== Fehlersuche und Grenzen
+
+[cols="1,3",options="header"]
+|===
+| Symptom | Prüfen
+| Kein CRSF-Gerät oder keine Kanäle | USART1-Verbindung, gekreuzte TX/RX-Leitungen, gemeinsame Masse, Empfänger-Konfiguration und CRSF-Adresse.
+| ESC oder Servo reagiert nicht | Betriebsart im Gerätemenü, dazu passende Verdrahtung sowie Versorgung und Signalpegel.
+| ESC-Telemetrie 1 fehlt oder Debugzeichen erscheinen | `SERIAL_DEBUG` verwendet PA3/TLM1.
+| GPS, Relay oder Bluetooth bleibt inaktiv | AUX-/Relay-Betriebsart, aktiver UART und zugehörige Pinbelegung prüfen.
+| Konfiguration wird auf Standardwerte zurückgesetzt | Flash-Datensatz, Formatversion und CRC prüfen; ein abgebrochener Schreibvorgang kann die einzelne Konfigurationsseite ungültig machen.
+|===
+
+Die Lizenz der Firmware ist GPL-3.0-or-later. Für Hardwareunterlagen gelten die Lizenz- und Dokumentationsangaben des jeweiligen Platinenprojekts.
+
