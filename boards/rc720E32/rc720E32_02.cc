@@ -37,6 +37,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
+#include <cerrno>
 #include <utility>
 
 #include "gfsm_2.h"
@@ -343,15 +344,38 @@ void USART1_IRQHandler() {
     });
 }
 
-extern int _end;
-static unsigned char *heap = NULL;
+extern char _end;
+extern char __heap_limit;
+static uintptr_t heap = 0;
 void* _sbrk(const int incr) {
-    if (heap == NULL) {
-        heap = (unsigned char *)&_end;
+    const uintptr_t heapStart = reinterpret_cast<uintptr_t>(&_end);
+    const uintptr_t heapLimit = reinterpret_cast<uintptr_t>(&__heap_limit);
+    if (heap == 0) {
+        heap = heapStart;
     }
-    unsigned char* prev_heap = heap;
-    heap += incr;
-    return prev_heap;
+    if ((heap < heapStart) || (heap > heapLimit)) {
+        errno = ENOMEM;
+        return reinterpret_cast<void*>(-1);
+    }
+
+    const uintptr_t previousHeap = heap;
+    if (incr >= 0) {
+        const uintptr_t amount = static_cast<uintptr_t>(incr);
+        if (amount > heapLimit - heap) {
+            errno = ENOMEM;
+            return reinterpret_cast<void*>(-1);
+        }
+        heap += amount;
+    }
+    else {
+        const uintptr_t amount = static_cast<uintptr_t>(-(incr + 1)) + 1;
+        if (amount > heap - heapStart) {
+            errno = ENOMEM;
+            return reinterpret_cast<void*>(-1);
+        }
+        heap -= amount;
+    }
+    return reinterpret_cast<void*>(previousHeap);
 }
 void _exit(int) {
     __asm("BKPT #0");
