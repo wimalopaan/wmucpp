@@ -82,7 +82,6 @@ struct CrsfCallback {
     using esc32ascii_2 = Config::esc32ascii_2;
 
     static inline constexpr auto& eeprom = storage::eeprom;
-    static inline constexpr auto& eeprom_flash = storage::eeprom_flash;
     static inline constexpr const char* const title = "RC-720-E-32@";
 
     using name_t = std::array<char, 32>;
@@ -115,7 +114,7 @@ struct CrsfCallback {
         updateCalib(mCalTexts);
     }
     static inline void save() {
-        if (auto [ok, err] = Mcu::Stm32::savecfg(eeprom, eeprom_flash); ok) {
+        if (auto [ok, err] = storage::save(); ok) {
             IO::outl<debug>("# EEPROM OK");
         }
         else {

@@ -43,6 +43,7 @@ namespace Mcu::Stm32 {
 
         eeprom_status = FLASH->SR & 0xff;
         if (FLASH->SR & 0xff) {
+            FLASH->CR = FLASH_CR_LOCK;
             return {false, eeprom_status};
         }
 
@@ -66,6 +67,7 @@ namespace Mcu::Stm32 {
 
         eeprom_status = FLASH->SR & 0xff;
         if (FLASH->SR & 0xff) {
+            FLASH->CR = FLASH_CR_LOCK;
             return {false, eeprom_status};
         }
 

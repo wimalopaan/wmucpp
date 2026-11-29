@@ -22,7 +22,9 @@
 
 #include <cstdint>
 #include <array>
+#include <chrono>
 
+#include "etl/ranged.h"
 #include "rc/rc_2.h"
 
 struct EEProm {
@@ -187,4 +189,102 @@ struct EEProm {
     
     eeprom_value_t telemetry_mode = 0; // large/small ArduPilot passthru packets
 
+    template<typename Visitor>
+    constexpr void visitPersistentFields(Visitor&& visit) const {
+        visit(config_counter);
+        for (const auto& sw : switches) {
+            for (const char c : sw.name) {
+                visit(c);
+            }
+            visit(sw.ls);
+            visit(sw.type);
+            visit(sw.flags);
+        }
+        visit(mode);
+        visit(address);
+        visit(switchAddress);
+        visit(switchAddressContiguous);
+        visit(input_stream);
+        for (const auto& pair : channels) {
+            visit(pair.first);
+            visit(pair.second);
+        }
+        for (const auto value : deadbands) {
+            visit(value);
+        }
+#ifdef WAVESHARE_V4
+        for (const auto& port : servoSettings) {
+            for (const auto& setting : port) {
+                visit(setting.offset);
+                visit(setting.torqueLimit);
+                visit(setting.speed);
+                visit(setting.gear);
+                visit(setting.mode);
+            }
+        }
+#else
+        visit(offset1);
+        visit(torqueLimit1);
+        visit(speed1);
+        visit(gear1);
+        visit(offset2);
+        visit(torqueLimit2);
+        visit(speed2);
+        visit(gear2);
+#endif
+        visit(inject);
+        visit(amp1_ch);
+        visit(phi1_ch);
+        visit(amp2_ch);
+        visit(phi2_ch);
+        visit(crsf_hd_mode);
+        visit(crsf_fd_aux_mode);
+        visit(sport_physicalId_switch);
+        visit(sport_physicalId_telemetry);
+        visit(sport_appId_switch);
+        visit(sport_appId_telemetry);
+        for (const auto value : out_mode_srv) {
+            visit(value);
+        }
+        for (const auto value : esc_slave) {
+            visit(value);
+        }
+        for (const auto value : out_mode_esc) {
+            visit(value);
+        }
+        for (const auto value : tlm_mode_esc) {
+            visit(value);
+        }
+        for (const auto value : esc_mid) {
+            visit(value);
+        }
+        visit(mpx_mode);
+        visit(telemetry_id);
+        for (const auto& calib : compass_calib) {
+            visit(calib.mean);
+            visit(calib.d);
+        }
+        visit(bt_baudrate);
+        visit(bt_telem_voltage0);
+        visit(bt_telem_voltage1);
+        visit(bt_telem_voltage_thresh);
+        visit(inject_bt_switches);
+        visit(inject_bt_crsf);
+        visit(inject_bt_address);
+        visit(prerun_check);
+        for (const auto& servo : fbservos) {
+            visit(servo.calibOnStart);
+            visit(servo.compensateDeadband);
+            visit(servo.dynamic);
+            visit(servo.deadMin);
+            visit(servo.deadMax);
+            visit(servo.fbMax);
+            visit(servo.fbMin);
+            visit(servo.gain);
+            visit(servo.kp);
+            visit(servo.ki);
+            visit(servo.kd);
+        }
+        visit(telemetry_mode);
+    }
 };

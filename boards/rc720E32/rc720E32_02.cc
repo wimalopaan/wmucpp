@@ -37,29 +37,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
+#include <utility>
 
 #include "gfsm_2.h"
+#include "storage.h"
 #include "devices_2.h"
 #include "stdapp/scheduler.h"
 
 using namespace std::literals::chrono_literals;
-
-struct Storage {
-    static inline void init() {
-        const auto* flash = reinterpret_cast<const volatile uint8_t*>(&eeprom_flash);
-        auto* ram = reinterpret_cast<uint8_t*>(&eeprom);
-        for (std::size_t i = 0; i < sizeof(EEProm); ++i) {
-            ram[i] = flash[i];
-        }
-    }
-    static inline void reset() {
-        eeprom = EEProm{};
-    }
-    __attribute__((__section__(".eeprom"), used))
-    static inline const EEProm eeprom_flash{};
-    __attribute__ ((aligned (8)))
-    static inline EEProm eeprom;
-};
 
 struct Global {
     enum class Event : uint8_t {
@@ -86,8 +71,22 @@ struct SchedulerConfig {
 using app = Scheduler<SchedulerConfig>;
 
 int main() {
-    Storage::init();
-    app::main([]{
+    const auto configLoadResult = Storage::init();
+    const auto migrationResult = configLoadResult == Storage::LoadResult::Legacy
+        ? Storage::save()
+        : std::pair{true, uint8_t{0}};
+    app::main([configLoadResult, migrationResult]{
+        if (configLoadResult == Storage::LoadResult::Legacy) {
+            if (migrationResult.first) {
+                IO::outl<devs::debug>("# EEPROM legacy config migrated");
+            }
+            else {
+                IO::outl<devs::debug>("# EEPROM migration failed: ", migrationResult.second);
+            }
+        }
+        else if (configLoadResult == Storage::LoadResult::Defaulted) {
+            IO::outl<devs::debug>("# EEPROM invalid; defaults loaded");
+        }
         static constexpr uint8_t defaultIntPrio = 1;
         static constexpr uint8_t swUartIntPrio  = 0;
     
