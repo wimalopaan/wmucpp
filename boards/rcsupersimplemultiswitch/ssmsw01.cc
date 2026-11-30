@@ -63,9 +63,6 @@
 # define USE_TELEMETRY
 #endif
 
-// ToDo:
-// * byte-stuffing (S.Port) for incoming packets
-
 #include <mcu/avr.h>
 #include <mcu/internals/ccp.h>
 #include <mcu/internals/clock.h>

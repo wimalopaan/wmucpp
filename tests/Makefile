@@ -19,3 +19,24 @@
 #
 
 targets = 
+
+CXX ?= g++
+CPPFLAGS += -Isport_mocks -I../include0
+CXXFLAGS += -std=c++23 -O2 -Wall -Wextra
+
+.PHONY: check
+check: build/sport-test build/sport-noresponse-test
+	./build/sport-test
+	./build/sport-noresponse-test
+
+SPORT_HEADERS = ../include0/external/sbus/sport.h ../include0/etl/meta.h \
+	../boards/rcmultiswitch/sport_cb.h ../boards/rcsupersimplemultiswitch/sport_cb.h \
+	sport_mocks/external/solutions/tick.h sport_mocks/etl/output.h
+
+build/sport-test: sport.cc $(SPORT_HEADERS)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+
+build/sport-noresponse-test: sport.cc $(SPORT_HEADERS)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSPORT_NORESPONSE $< -o $@

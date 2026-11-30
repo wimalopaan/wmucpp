@@ -21,7 +21,7 @@
 #define INPUT_CRSF // input via CRSF (ELRS only) (no rc-channel needed)
 // #define INPUT_IBUS // input via IBUS (use subprotocol IBUS16 in 4in1-MPM) on channel 16
 // #define INPUT_SBUS // input via SBUS (optional for ELRS, mandatory for other rc-link) on channel 16
-// ATTENTION: in case of S.Port input is via PA0 (TX UART0 half-duplex)
+// S.Port uses USART TX (half-duplex); SSMSW01: PC0.
 // #define INPUT_SPORT // input via SPort (Phy-ID / App-ID see below)
 // #define INPUT_SUMDV3 // input via SumDV3
 

@@ -55,7 +55,7 @@ namespace Gfsm {
                                    }
                                });
             (++mCheckTicks).on(checkTicks, [] static {
-                                   const uint8_t cp = protocoll_adapter::packages();
+                                   const auto cp = protocoll_adapter::packages();
                                    if (cp > 0) {
                                        mEvent = Event::Connect;
                                    }
@@ -161,7 +161,7 @@ namespace Gfsm {
             (++mDebugTicks).on(debugTicks, [] static {
                                });
             (++mCheckTicks).on(checkTicks, [] static {
-                                   const uint8_t cp = protocoll_adapter::packages();
+                                   const auto cp = protocoll_adapter::packages();
                                    if (cp > 0) {
                                        mEvent = Event::Connect;
                                    }

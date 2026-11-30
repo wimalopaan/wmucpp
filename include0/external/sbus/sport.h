@@ -67,18 +67,27 @@ namespace External {
 
             struct ProtocollAdapter {
                 inline static constexpr External::Tick<Timer> idleTicks{1_ms};
+                inline static constexpr External::Tick<Timer> frameTicks{5_ms};
                 using requests_t = uint8_t;
                 static inline bool process(const std::byte b) {
                     static CheckSum cs;
+                    if (b == 0x7e_B && mState != State::Reply && mState != State::WaitReplyComplete) {
+                        if (mState == State::Command) {
+                            tp::toggle();
+                            ++mErrors;
+                        }
+                        mState = State::Request;
+                        mStateTick.reset();
+                        mEscaped = false;
+                        return true;
+                    }
                     switch(mState) {
                     case State::Init: 
-                        if (b == 0x7e_B) {
-                            mState = State::Request;
-                        }
                         break;
                     case State::Request: 
                         if (b == mPhysId) {
                             ++mRequests;
+                            ++mPackagesCounter;
                             mState = State::IdleWait;
                             mStateTick.reset();
                         }
@@ -93,16 +102,39 @@ namespace External {
                             mCount = 0;
                             mData[mCount++] = b;
                             mState = State::Command;
+                            mStateTick.reset();
+                            mEscaped = false;
+                        }
+                        else {
+                            mState = State::Init;
                         }
                         break;
                     case State::ReplyWait:
                         break;
-                    case State::Command:
+                    case State::Command: {
+                        auto value = b;
+                        if (mEscaped) {
+                            if (b != 0x5d_B && b != 0x5e_B) {
+                                tp::toggle();
+                                ++mErrors;
+                                mEscaped = false;
+                                mState = State::Init;
+                                break;
+                            }
+                            value ^= 0x20_B;
+                            mEscaped = false;
+                        }
+                        else if (b == 0x7d_B) {
+                            mEscaped = true;
+                            break;
+                        }
                         if (mCount == mData.size()) {
-                            if (cs == b) {
-                                ++mCommands;
-                                if constexpr(!std::is_same_v<Callback, void>) {
-                                    Callback::decode(mData);
+                            if (cs == value) {
+                                if (mData[0] == 0x31_B) {
+                                    ++mCommands;
+                                    if constexpr(!std::is_same_v<Callback, void>) {
+                                        Callback::decode(mData);
+                                    }
                                 }
                             }
                             else {
@@ -112,10 +144,11 @@ namespace External {
                             mState = State::Init;
                         }
                         else {
-                            cs += b;
-                            mData[mCount++] = b;
+                            cs += value;
+                            mData[mCount++] = value;
                         }
                         break;
+                    }
                     case State::Reply:
                         break;
                     case State::WaitReplyComplete:
@@ -137,11 +170,18 @@ namespace External {
 #endif
                         });
                         break;
-                    case State::Init:
+                    case State::Request:
                     case State::Command:
+                        mStateTick.on(frameTicks, []{
+                            tp::toggle();
+                            ++mErrors;
+                            mEscaped = false;
+                            mState = State::Init;
+                        });
+                        break;
+                    case State::Init:
                     case State::Reply:
                     case State::ReplyWait:
-                    case State::Request:
                     case State::WaitReplyComplete:
                     default:
                         break;
@@ -159,14 +199,24 @@ namespace External {
                 inline static uint8_t errors() {
                     return mErrors;
                 }
+                template<bool Reset = true>
+                inline static uint16_t packages() {
+                    const auto count = mPackagesCounter;
+                    if constexpr(Reset) {
+                        mPackagesCounter = 0;
+                    }
+                    return count;
+                }
             private:
                 static inline std::array<std::byte, 7> mData{};
                 static inline uint8_t mCount = 0;
+                static inline bool mEscaped = false;
                 static inline External::Tick<Timer> mStateTick;
                 static inline std::byte mPhysId{std::byte(ID)};
                 static inline requests_t mRequests{};
                 static inline requests_t mCommands{};
                 static inline requests_t mErrors{};
+                static inline uint16_t mPackagesCounter{};
             };
             static inline void init() {
                 uart::template initHDInv<AVR::BaudRate<57600>>();
@@ -227,7 +277,7 @@ namespace External {
                 ++mActualProvider;
             }
             inline static void stuff(const CheckSum& cs) {
-                uart::put(cs.value());
+                stuffResponse(cs.value());
             }
             inline static void stuff(const uint32_t b, CheckSum& cs) {
                 stuffResponse(etl::nth_byte<0>(b), cs);
@@ -242,6 +292,9 @@ namespace External {
             }
             inline static void stuffResponse(const std::byte b, CheckSum& cs) {
                 cs += b;
+                stuffResponse(b);
+            }
+            inline static void stuffResponse(const std::byte b) {
                 if (b == 0x7e_B) {
                     uart::put(0x7d_B);
                     uart::put(0x5e_B);

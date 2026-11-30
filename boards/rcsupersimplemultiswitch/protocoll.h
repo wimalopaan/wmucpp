@@ -183,7 +183,7 @@ struct Serial<Protocoll::SPort, Config> {
         }
     };
     using sensor = External::SPort2::Sensor<SPORT_PHY, sensorUsart, systemTimer, Meta::List<Provider>, commandDecoder>;
-    using protocoll_adapter = External::SBus::Servo::ProtocollAdapter<0, systemTimer, void, commandDecoder>;
+    using protocoll_adapter = sensor::ProtocollAdapter;
     using serial = sensor;
 
     using terminalDevice = void;
