@@ -79,9 +79,9 @@ Die folgende Zuordnung gilt bei entsprechend konfigurierten WaveShare-Servo- und
 | Betriebsart | RC-Eingaben | Servo 1 / Srv1 | ESC 1 | Servo 2 / Srv2 | ESC 2
 | Schottel
 | Schottel 1: CH1 f/b + CH2 l/r; Schottel 2: CH3 f/b + CH4 l/r
-| Winkel von Schottel 1 an den ersten erkannten WaveShare-Servo an Srv1.
+| Standard: Winkel von Schottel 1 an Servoindex 0 auf Srv1.
 | Schub von Schottel 1.
-| Winkel von Schottel 2 an den ersten erkannten WaveShare-Servo an Srv2.
+| Standard: Winkel von Schottel 2 an Servoindex 0 auf Srv2.
 | Schub von Schottel 2.
 | Cruisecontroller
 | CH1–CH16
@@ -91,19 +91,23 @@ Die folgende Zuordnung gilt bei entsprechend konfigurierten WaveShare-Servo- und
 | Hauptkanal aus „Schottel 2: f/b“ (Vorgabe CH3); weitere Kanäle werden abhängig vom ESC-Treiber durchgereicht.
 |===
 
-Im Cruisecontroller-Modus gilt dasselbe Kanalraster für beide WaveShare-Ausgänge. Der Servoindex zählt ab 0 und bezeichnet die Position in der beim Start erkannten Servo-Liste; die tatsächlichen IDs stehen unter „Serial Servos 1/2“. Im Schottelmodus wird je Servoausgang nur der erste erkannte WaveShare-Servo angesteuert.
+Unter **Settings → Schottel Servo Mapping** lassen sich für jeden Schottel Ausgang und Servoindex (0–7) auswählen. Beide können unterschiedliche Servos am selben Ausgang verwenden; dieselbe Kombination aus Ausgang und Index wird nicht zweimal akzeptiert. Bei einem Konflikt bleibt die bisherige Einstellung erhalten und „Mapping status“ zeigt den Fehler. Fehlt der ausgewählte Index, erfolgt keine Ausgabe an einen Ersatzservo. Die Einstellung gilt nur für WaveShare im Schottelmodus; andere Servotypen behalten ihre feste Zuordnung.
+
+Die Zuordnung wirkt sofort. Vor Änderungen Antrieb sichern und gegebenenfalls zunächst einen freien Servoindex auswählen, um einen Konflikt beim Wechsel des Ausgangs zu vermeiden.
+
+Im Cruisecontroller-Modus gilt dasselbe Kanalraster für beide WaveShare-Ausgänge. Der Servoindex zählt ab 0 und bezeichnet die Position in der erkannten Servo-Liste; die tatsächlichen IDs stehen unter „Serial Servos 1/2“. Ein erneuter Ping oder eine geänderte Busbelegung kann die Indizes verändern: Danach die Zuordnung vor dem Betrieb prüfen.
 
 Die Eingangsauswahl und der Verbindungszustand werden durch die Zustandsmaschine in `gfsm_2.h` verwaltet. Dazu gehören unter anderem Initialisierung, I2C-Suche, Baudratenerkennung, verbundener und nicht verbundener Betrieb, Direktmodus sowie Kalibrierungszustände.
 
-Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 36 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
+Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 37 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
 
 == Konfiguration im Flash
 
 Die Konfiguration liegt in einer dedizierten Flash-Seite von 2 KiB. Das Format in `storage_format.h` enthält Magic, Formatversion, Nutzdatenlänge und CRC. Die CRC wird in festgelegter Feldreihenfolge berechnet, nicht über Struct-Padding.
 
-Beim Start werden gültige Datensätze geladen. Ungültige oder nicht unterstützte Datensätze führen zu Standardwerten. Ältere rohe Konfigurationen werden best-effort erkannt und beim Start in das aktuelle Format migriert. Es gibt nur einen Speicherplatz: Wird ein Schreibvorgang unterbrochen oder schlägt er fehl, kann die vorherige Konfiguration verloren gehen.
+Beim Start werden gültige Datensätze geladen. Ungültige oder nicht unterstützte Datensätze führen zu Standardwerten. Datensätze der Formatversion 1 und ältere rohe Konfigurationen werden beim Start in das aktuelle Format migriert; rohe Konfigurationen werden best-effort erkannt. Es gibt nur einen Speicherplatz: Wird ein Schreibvorgang unterbrochen oder schlägt er fehl, kann die vorherige Konfiguration verloren gehen.
 
-Die hardwarefreien Format-Tests laufen aus diesem Verzeichnis mit:
+Die hardwarefreien Tests für Speicherformat und Schottelzuordnung laufen aus diesem Verzeichnis mit:
 
 [source,console]
 ----

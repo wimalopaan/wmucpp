@@ -27,7 +27,7 @@
 #define SERIAL_DEBUG // enable debug on esc-tlm-1
 // #define TEST_EEPROM // fill eeprom with test setup
 
-#define SW_VERSION 36
+#define SW_VERSION 37
 #define HW_VERSION 2
 
 #define WAVESHARE_V4
@@ -79,7 +79,7 @@ int main() {
     app::main([configLoadResult, migrationResult]{
         if (configLoadResult == Storage::LoadResult::Legacy) {
             if (migrationResult.first) {
-                IO::outl<devs::debug>("# EEPROM legacy config migrated");
+                IO::outl<devs::debug>("# EEPROM config migrated");
             }
             else {
                 IO::outl<devs::debug>("# EEPROM migration failed: ", migrationResult.second);

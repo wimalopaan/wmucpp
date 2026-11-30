@@ -89,17 +89,31 @@ struct ChannelCallback {
             escs::set(0, ampToSbusValue(p1::amp()));
             escs::set(1, ampToSbusValue(p2::amp()));
 
+#ifdef WAVESHARE_V4
+            servos::updateSchottel(eeprom.schottelServoMapping, eeprom.out_mode_srv, {p1::phi(), p2::phi()});
+#else
             servos::update();
+#endif
 
             {
+#ifdef WAVESHARE_V4
+                telemetry::actual(0, servos::schottelActualPos(0, eeprom.schottelServoMapping, eeprom.out_mode_srv));
+                const int8_t turns = servos::schottelTurns(0, eeprom.schottelServoMapping, eeprom.out_mode_srv);
+#else
                 telemetry::actual(0, servos::actualPos(0));
                 const int8_t turns = servos::turns(0);
+#endif
                 telemetry::turns(0, turns);
                 telemetry::alarm(0, (turns >= 5) || (turns <= -5));
             }
             {
+#ifdef WAVESHARE_V4
+                telemetry::actual(1, servos::schottelActualPos(1, eeprom.schottelServoMapping, eeprom.out_mode_srv));
+                const int8_t turns = servos::schottelTurns(1, eeprom.schottelServoMapping, eeprom.out_mode_srv);
+#else
                 telemetry::actual(1, servos::actualPos(1));
                 const int8_t turns = servos::turns(1);
+#endif
                 telemetry::turns(1, turns);
                 telemetry::alarm(1, (turns >= 5) || (turns <= -5));
             }

@@ -189,8 +189,13 @@ struct EEProm {
     
     eeprom_value_t telemetry_mode = 0; // large/small ArduPilot passthru packets
 
+#ifdef WAVESHARE_V4
+    // Each Schottel selects a port (0..1) and detected servo index (0..7).
+    std::array<Pair, 2> schottelServoMapping{{{0, 0}, {1, 0}}};
+#endif
+
     template<typename Visitor>
-    constexpr void visitPersistentFields(Visitor&& visit) const {
+    constexpr void visitPersistentFieldsV1(Visitor&& visit) const {
         visit(config_counter);
         for (const auto& sw : switches) {
             for (const char c : sw.name) {
@@ -286,5 +291,16 @@ struct EEProm {
             visit(servo.kd);
         }
         visit(telemetry_mode);
+    }
+
+    template<typename Visitor>
+    constexpr void visitPersistentFields(Visitor&& visit) const {
+        visitPersistentFieldsV1(visit);
+#ifdef WAVESHARE_V4
+        for (const auto& pair : schottelServoMapping) {
+            visit(pair.first);
+            visit(pair.second);
+        }
+#endif
     }
 };

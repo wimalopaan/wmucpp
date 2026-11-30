@@ -79,9 +79,9 @@ The mapping below applies when the WaveShare servo and ESC outputs are configure
 | Mode | RC inputs | Servo 1 / Srv1 | ESC 1 | Servo 2 / Srv2 | ESC 2
 | Schottel
 | Schottel 1: CH1 f/b + CH2 l/r; Schottel 2: CH3 f/b + CH4 l/r
-| Schottel 1 angle drives the first detected WaveShare servo on Srv1.
+| Default: Schottel 1 angle drives servo index 0 on Srv1.
 | Thrust from Schottel 1.
-| Schottel 2 angle drives the first detected WaveShare servo on Srv2.
+| Default: Schottel 2 angle drives servo index 0 on Srv2.
 | Thrust from Schottel 2.
 | Cruise controller
 | CH1–CH16
@@ -91,19 +91,23 @@ The mapping below applies when the WaveShare servo and ESC outputs are configure
 | Main channel is selected by “Schottel 2: f/b” (default CH3); additional channels are passed through depending on the ESC driver.
 |===
 
-In cruise-controller mode, both WaveShare outputs use the same channel mapping. Servo indices start at 0 and refer to positions in the servo list discovered at startup; the actual IDs are shown under “Serial Servos 1/2”. In Schottel mode, only the first detected WaveShare servo on each output is driven.
+Under **Settings → Schottel Servo Mapping**, select an output and servo index (0–7) for each Schottel. Both can use different servos on the same output; assigning the same output and index twice is rejected. On conflict, the previous setting is retained and “Mapping status” shows the error. If the selected index is missing, no replacement servo is driven. This setting applies only to WaveShare in Schottel mode; other servo types keep their fixed mapping.
+
+Mapping changes take effect immediately. Secure the propulsion system before making changes and, if necessary, select an unused servo index first to avoid a conflict when switching outputs.
+
+In cruise-controller mode, both WaveShare outputs use the same channel mapping. Servo indices start at 0 and refer to positions in the detected servo list; the actual IDs are shown under “Serial Servos 1/2”. A new ping or a change to the bus may change indices: check the mapping before operation.
 
 Input selection and connection state are managed by the state machine in `gfsm_2.h`. Its states include initialization, I2C scanning, baud-rate detection, connected and disconnected operation, direct mode and calibration.
 
-The current build enables `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` and `SERIAL_DEBUG`. `CRSF_ADDRESS` is set to 192; `SW_VERSION` is 36 and `HW_VERSION` is 2. Build options are at the start of `rc720E32_02.cc`.
+The current build enables `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` and `SERIAL_DEBUG`. `CRSF_ADDRESS` is set to 192; `SW_VERSION` is 37 and `HW_VERSION` is 2. Build options are at the start of `rc720E32_02.cc`.
 
 == Flash configuration
 
 The configuration is stored in a dedicated 2 KiB flash page. The format in `storage_format.h` contains a magic value, format version, payload length and CRC. The CRC is calculated over fields in a fixed order, not over struct padding.
 
-Valid records are loaded at startup. Invalid or unsupported records cause the firmware to use defaults. Older raw configurations are detected on a best-effort basis and migrated to the current format at startup. There is only one storage slot: an interrupted or failed write can invalidate the previous configuration.
+Valid records are loaded at startup. Invalid or unsupported records cause the firmware to use defaults. Version 1 records and older raw configurations are migrated to the current format at startup; raw configurations are detected on a best-effort basis. There is only one storage slot: an interrupted or failed write can invalidate the previous configuration.
 
-From this directory, run the hardware-independent format tests with:
+From this directory, run the hardware-independent storage format and Schottel mapping tests with:
 
 [source,console]
 ----

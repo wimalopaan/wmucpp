@@ -26,6 +26,7 @@
 #include "meta.h"
 #include "etl/bufferwriter.h"
 #include "eeprom.h"
+#include "schottel_mapping.h"
 #include "rc/rc_2.h"
 #include "rc/crsf_2.h"
 
@@ -370,6 +371,9 @@ struct CrsfCallback {
     static inline void callbacks(const bool eepromMode = false) {
         const bool prevMode = mEepromMode;
         mEepromMode = eepromMode;
+#ifdef WAVESHARE_V4
+        mSchottelMappingEdit = eeprom.schottelServoMapping;
+#endif
         for(const auto& p: params) {
             if (p.type != PType::Command) {
                 if (p.cb) {
@@ -431,6 +435,19 @@ struct CrsfCallback {
 #endif
 private:
 #ifdef WAVESHARE_V4
+    static inline std::array<EEProm::Pair, 2> mSchottelMappingEdit{{{0, 0}, {1, 0}}};
+    static inline std::array<char, 32> mSchottelMappingStatus{"OK"};
+    static inline bool setSchottelMapping() {
+        if (!SchottelMapping::valid(mSchottelMappingEdit)) {
+            mSchottelMappingEdit = eeprom.schottelServoMapping;
+            strcpy(mSchottelMappingStatus.data(), "Servo already assigned");
+            IO::outl<debug>("# Schottel mapping rejected: duplicate or invalid target");
+            return false;
+        }
+        eeprom.schottelServoMapping = mSchottelMappingEdit;
+        strcpy(mSchottelMappingStatus.data(), "OK");
+        return true;
+    }
     static inline store_t mWaveSharePort = 0;
     static inline store_t mWaveShareServo = 0;
     static inline uint8_t mWaveShareTorqueParameter = 0;
@@ -599,7 +616,7 @@ private:
     }
     static inline constexpr std::array<const char*, 4> mPingTexts {
         "Ping Servo Bus",
-        "Start ...",
+        "Start now?",
         "Pinging ...",
         "Finished pinging"
     };
@@ -610,6 +627,10 @@ private:
         const RC::Protokoll::Crsf::V4::Lua::CmdStep step{v};
         bool res = false;
         switch(step) {
+        case RC::Protokoll::Crsf::V4::Lua::CmdStep::Idle:
+            params[mPingCommand[S]].options = mPingTexts[0];
+            res = true;
+            break;
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Click:
             params[mPingCommand[S]].options = mPingTexts[1];
             res = true;
@@ -623,8 +644,16 @@ private:
             srv::stopPing();
             break;
         case RC::Protokoll::Crsf::V4::Lua::CmdStep::Query:
-            params[mPingCommand[S]].options = mPingTexts[2];
             res = srv::isPinging();
+            if (res) {
+                params[mPingCommand[S]].options = mPingTexts[2];
+            }
+            else {
+                params[mPingCommand[S]].options = mPingTexts[3];
+            }
+            break;
+        case RC::Protokoll::Crsf::V4::Lua::CmdStep::Is_Immediate:
+            res = false;
             break;
         default:
             break;
@@ -938,6 +967,12 @@ private:
 
         parent = addParent(p, Param_t{0, PType::Folder, "Settings"});
 #ifdef WAVESHARE_V4
+        const uint8_t mappingParent = addParent(p, Param_t{parent, PType::Folder, "Schottel Servo Mapping"});
+        addNode(p, Param_t{mappingParent, PType::Sel, "Sch1 Output", "Srv1;Srv2", &mSchottelMappingEdit[0].first, 0, 1, [](const store_t){return setSchottelMapping();}});
+        addNode(p, Param_t{mappingParent, PType::U8, "Sch1 Servo index", nullptr, &mSchottelMappingEdit[0].second, 0, 7, [](const store_t){return setSchottelMapping();}});
+        addNode(p, Param_t{mappingParent, PType::Sel, "Sch2 Output", "Srv1;Srv2", &mSchottelMappingEdit[1].first, 0, 1, [](const store_t){return setSchottelMapping();}});
+        addNode(p, Param_t{mappingParent, PType::U8, "Sch2 Servo index", nullptr, &mSchottelMappingEdit[1].second, 0, 7, [](const store_t){return setSchottelMapping();}});
+        addNode(p, Param_t{mappingParent, PType::Info, "Mapping status", mSchottelMappingStatus.data()});
         uint8_t parent2 = addParent(p, Param_t{parent, PType::Folder, "WaveShare Servo"});
         addNode(p, Param_t{parent2, PType::Sel, "Output", "Srv1;Srv2", &mWaveSharePort, 0, 1, [](const store_t v){return selectWaveSharePort(v);}});
         addNode(p, Param_t{parent2, PType::U8, "Servo index", nullptr, &mWaveShareServo, 0, 7, [](const store_t v){return selectWaveShareServo(v);}});

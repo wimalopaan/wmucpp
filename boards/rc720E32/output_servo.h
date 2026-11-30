@@ -20,6 +20,7 @@
 
 #include "output.h"
 #include "iservo.h"
+#include "schottel_mapping.h"
 
 template<typename Devs>
 struct ServoOutputs {
@@ -75,6 +76,55 @@ struct ServoOutputs {
             }
         }
     }
+#ifdef WAVESHARE_V4
+    static inline void updateSchottel(const auto& mapping, const auto& modes, const std::array<uint16_t, 2>& angles) {
+        for (uint8_t port = 0; port < servos.size(); ++port) {
+            if (!servos[port]) {
+                continue;
+            }
+            if (modes[port] == 2) {
+                const auto targets = SchottelMapping::targets(mapping, port, angles);
+                if (port == 0) {
+                    servo1_ws::setCircularTargets(targets);
+                }
+                else {
+                    servo2_ws::setCircularTargets(targets);
+                }
+            }
+            else {
+                servos[port]->update();
+            }
+        }
+    }
+    static inline int8_t schottelTurns(const uint8_t schottel, const auto& mapping, const auto& modes) {
+        if (!SchottelMapping::valid(mapping) || (schottel >= mapping.size())) {
+            return 0;
+        }
+        const auto port = mapping[schottel].first;
+        const auto index = mapping[schottel].second;
+        if (modes[port] != 2) {
+            return modes[schottel] != 2 ? turns(schottel) : 0;
+        }
+        if (port == 0) {
+            return index < servo1_ws::servoIds().size() ? servo1_ws::turns(index) : 0;
+        }
+        return index < servo2_ws::servoIds().size() ? servo2_ws::turns(index) : 0;
+    }
+    static inline uint16_t schottelActualPos(const uint8_t schottel, const auto& mapping, const auto& modes) {
+        if (!SchottelMapping::valid(mapping) || (schottel >= mapping.size())) {
+            return 0;
+        }
+        const auto port = mapping[schottel].first;
+        const auto index = mapping[schottel].second;
+        if (modes[port] != 2) {
+            return modes[schottel] != 2 ? actualPos(schottel) : 0;
+        }
+        if (port == 0) {
+            return index < servo1_ws::servoIds().size() ? servo1_ws::actualPos(index) : 0;
+        }
+        return index < servo2_ws::servoIds().size() ? servo2_ws::actualPos(index) : 0;
+    }
+#endif
     static inline int8_t turns(const uint8_t n) {
         if ((n < servos.size()) && servos[n]) {
             return servos[n]->turns();

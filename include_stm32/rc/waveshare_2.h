@@ -128,6 +128,8 @@ namespace External::WaveShare {
                 etl::fill(mLastPos, 0);
                 etl::fill(mTurns, 0);
                 etl::fill(mCircularMode, false);
+                mSchottelMode = false;
+                mCircularTargets = 0;
                 mServoIDs.clear();
                 Mcu::Arm::Atomic::access([]{
                     mState = State::Init;
@@ -229,20 +231,44 @@ namespace External::WaveShare {
                 // mEvent = Event::ResetServo;
             }
             static inline void update() {
-                if (!mCircularMode[0]) {
-                    mLastPos[0] = etl::normalize<4096>(mActualPos[0] + mOffset[0]);
-                    mTurns[0] = 0;
+                struct Target {
+                    uint8_t index;
+                    uint16_t angle;
+                };
+                setCircularTargets(std::array{Target{0, polar::phi()}});
+            }
+            static inline void setCircularTargets(const auto& targets) {
+                uint32_t mask = 0;
+                for (const auto& target : targets) {
+                    const uint8_t s = target.index;
+                    if ((s >= MaxServos) || (s >= mServoIDs.size())) {
+                        continue;
+                    }
+                    mask |= uint32_t{1} << s;
+                    if (!mCircularMode[s]) {
+                        mLastPos[s] = etl::normalize<4096>(mActualPos[s] + mOffset[s]);
+                        mTurns[s] = 0;
+                    }
+                    mCircularMode[s] = true;
+                    mLastPhi[s] = mPhi[s];
+                    mPhi[s] = target.angle;
+                    const uint16_t d = std::abs(mLastPhi[s] - mPhi[s]);
+                    if (d > 0) {
+                        callback::onStart(s, d);
+                    }
+                    else {
+                        callback::onStop(s);
+                    }
                 }
-                mCircularMode[0] = true;
-                mLastPhi[0] = mPhi[0];
-                mPhi[0] = polar::phi();
-                mEvent = Event::SetPosition;
-                const uint16_t d = std::abs(mLastPhi[0] - mPhi[0]);
-                if (d > 0) {
-                    callback::onStart(0, d);
+                for (uint8_t s = 0; s < MaxServos; ++s) {
+                    if (!(mask & (uint32_t{1} << s))) {
+                        mCircularMode[s] = false;
+                    }
                 }
-                else {
-                    callback::onStop(0);
+                mSchottelMode = true;
+                mCircularTargets = mask;
+                if (mask) {
+                    mEvent = Event::SetPosition;
                 }
             }
             static inline void enable(const uint8_t s, const bool on) {
@@ -262,6 +288,7 @@ namespace External::WaveShare {
                 mRawPos[s] = raw;
             }
             static inline void set(const uint8_t s, const uint16_t sbus, const bool force = false) {
+                mSchottelMode = false;
                 mCircularMode[s] = false;
                 mLastPhi[s] = mPhi[s];
                 if (force || isEnabled(s)) {
@@ -579,7 +606,7 @@ namespace External::WaveShare {
                     case State::Run:
                         break;
                     case State::SetPosition:
-                        if (mCircularMode[0]) {
+                        if (mSchottelMode) {
                             setPositionCircular();
                         }
                         else {
@@ -678,30 +705,30 @@ namespace External::WaveShare {
                 writeAllIds(0x2a, payload); 
             }
             static inline void setPositionCircular() {
-                if (mServoIDs.size() == 0) {
-                    return;
+                static std::array<std::array<uint8_t, 2>, MaxServos> payload;
+                uint8_t count = 0;
+                for (uint8_t s = 0; s < mServoIDs.size(); ++s) {
+                    if (!(mCircularTargets & (uint32_t{1} << s))) {
+                        continue;
+                    }
+                    const uint16_t po = etl::normalize<4096>(mPhi[s] + mOffset[s]);
+                    const int16_t d = po - mLastPos[s];
+                    if (d >= 2048) {
+                        mTurns[s] = std::max<int8_t>(-6, mTurns[s] - 1);
+                    }
+                    else if (d <= -2048) {
+                        mTurns[s] = std::min<int8_t>(6, mTurns[s] + 1);
+                    }
+                    const int32_t pa = std::clamp<int32_t>(po + mTurns[s] * 4096, -6 * 4096, 6 * 4096);
+                    const uint16_t position = std::abs(pa);
+                    payload[s][0] = position;
+                    payload[s][1] = (position >> 8) | (pa < 0 ? 0x80 : 0);
+                    mLastPos[s] = po;
+                    ++count;
                 }
-                constexpr uint8_t s = 0;
-                std::array<uint8_t, 6> payload{};
-                const uint16_t po = etl::normalize<4096>(mPhi[s] + mOffset[s]);
-                const int16_t d = po - mLastPos[s];
-                if (d >= 2048) {
-                    mTurns[s] = std::max<int8_t>(-6, mTurns[s] - 1);
+                if (count) {
+                    writeSelectedIds(0x2a, payload, mCircularTargets, count);
                 }
-                else if (d <= -2048) {
-                    mTurns[s] = std::min<int8_t>(6, mTurns[s] + 1);
-                }
-                const int32_t pa = std::clamp<int32_t>(po + mTurns[s] * 4096, -6 * 4096, 6 * 4096);
-                const uint16_t position = std::abs(pa);
-                payload[0] = position;
-                payload[1] = position >> 8;
-                if (pa < 0) {
-                    payload[1] |= 0x80;
-                }
-                payload[4] = mSpeed[s];
-                payload[5] = mSpeed[s] >> 8;
-                send(mServoIDs[s], 0x2a, payload);
-                mLastPos[s] = po;
             }
             static inline void sendPing(const uint8_t id) {
                 static_assert(6 <= UartConfig::Tx::size);
@@ -797,6 +824,32 @@ namespace External::WaveShare {
                         csum += etl::assign(data[i++], mServoIDs[p]);
                         for(const auto& e: pl[p]) {
                             csum += etl::assign(data[i++], e);
+                        }
+                    }
+                    etl::assign(data[i++], ~csum);
+                    return i;
+                });
+            }
+            template<auto L>
+            static inline void writeSelectedIds(const uint8_t address, const std::array<std::array<uint8_t, L>, MaxServos>& pl,
+                                                const uint32_t mask, const uint8_t count) {
+                static_assert(8 + MaxServos * (L + 1) <= UartConfig::Tx::size);
+                uart::fillSendBuffer([&](auto& data){
+                    uint8_t csum = 0;
+                    uint8_t i = 0;
+                    etl::assign(data[i++], 0xff);
+                    etl::assign(data[i++], 0xff);
+                    csum += etl::assign(data[i++], broadcastId);
+                    csum += etl::assign(data[i++], 4 + count * (L + 1));
+                    csum += etl::assign(data[i++], CmdSyncWrite);
+                    csum += etl::assign(data[i++], address);
+                    csum += etl::assign(data[i++], L);
+                    for (uint8_t s = 0; s < mServoIDs.size(); ++s) {
+                        if (mask & (uint32_t{1} << s)) {
+                            csum += etl::assign(data[i++], mServoIDs[s]);
+                            for (const auto value : pl[s]) {
+                                csum += etl::assign(data[i++], value);
+                            }
                         }
                     }
                     etl::assign(data[i++], ~csum);
@@ -995,6 +1048,8 @@ namespace External::WaveShare {
             static inline auto mSpeed       = etl::make_array_fill<std::array<uint16_t, MaxServos>>(3400);
             static inline auto mTorque      = etl::make_array_fill<std::array<uint16_t, MaxServos>>(1000);
             static inline std::array<bool, MaxServos> mCircularMode{};
+            static inline bool mSchottelMode = false;
+            static inline uint32_t mCircularTargets = 0;
 
             static inline std::array<volatile int16_t, MaxServos> mActualPos{};
             static inline std::array<volatile int16_t, MaxServos> mRawPos{};
