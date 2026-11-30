@@ -42,7 +42,7 @@ Die Pinbelegung und Alternate Functions stehen vollständig in `devices_2.h`. Di
 | ESC 1 | USART2 beziehungsweise PWM | Auswahl unter anderem zwischen PWM, ESCape32, VESC und SBus.
 | ESC 2 | USART3 beziehungsweise PWM | Zusätzlich Bluetooth-Unterstützung in der Firmware.
 | Servo 1 / 2 | PB0 / PA4 | Je nach Auswahl PWM, WaveShare-Servo, Feedback-Servo, S.Port, Multiplex- oder WS2812B-Ausgabe.
-| AUX | USART4, PA1 / PA0 | Firmwareoptionen umfassen CRSF-Relay, GPS, Bluetooth und SBus-Softwareempfang.
+| AUX | USART4, PA1 / PA0 | CRSF-Relay im Voll-Duplex: PA1 = RX, PA0 = TX. Weitere Optionen: GPS, Bluetooth und SBus-Softwareempfang.
 | Relay-Anschluss | LPUART2, PC6 | Je nach Auswahl CRSF-Relay, SBus/SBus2, CPPM, IBus oder SumDV3.
 | Debug | LPUART1, PA3 | `SERIAL_DEBUG` ist im aktuellen Build aktiviert; PA3 wird zugleich als ESC-1-Telemetriepin verwendet.
 | Sensoren | I2C3, PB4 / PB3 | Treiber für QMC5883L-Kompass und MPU6050-Beschleunigungssensor.
@@ -54,6 +54,8 @@ Die Pinbelegung und Alternate Functions stehen vollständig in `devices_2.h`. Di
 `SERIAL_DEBUG` gibt Debugdaten über PA3 aus, der auch als TLM1 geführt wird. Für den normalen Betrieb mit ESC-1-Telemetrie die Compile-Option in `rc720E32_02.cc` prüfen und gegebenenfalls deaktivieren.
 
 Vor dem Anschluss die Pinbelegung, Signalpegel, Versorgung und Treiberbeschaltung anhand des zur Platinenrevision passenden Schaltplans verifizieren. Motoren, Relais und andere Lasten nicht direkt an MCU-GPIOs anschließen.
+
+Das AUX-CRSF-Relay benötigt getrennte RX- und TX-Leitungen. Eine bisherige Halbduplex-Verdrahtung muss angepasst werden.
 ====
 
 == Funktionen
@@ -99,7 +101,7 @@ Im Cruisecontroller-Modus gilt dasselbe Kanalraster für beide WaveShare-Ausgän
 
 Die Eingangsauswahl und der Verbindungszustand werden durch die Zustandsmaschine in `gfsm_2.h` verwaltet. Dazu gehören unter anderem Initialisierung, I2C-Suche, Baudratenerkennung, verbundener und nicht verbundener Betrieb, Direktmodus sowie Kalibrierungszustände.
 
-Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 38 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
+Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 39 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
 
 === Reset-Diagnose
 

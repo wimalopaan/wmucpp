@@ -50,7 +50,7 @@
 #include "rc/sumdv3_2.h"
 #include "rc/sport_2.h"
 #include "rc/gps_2.h"
-#include "rc/package_relay_2.h"
+#include "rc/package_relay_3.h"
 #include "rc/package_relay_rewrite.h"
 #include "rc/multiplex_pulses.h"
 #include "rc/pulse_input.h"
@@ -132,17 +132,17 @@ struct Devices<SW01, Config, MCU> {
     // half-duplex
     using srv1DmaChannelComponent = Mcu::Components::DmaChannel<typename dma1::component_t, 4>;
 
-    // I2C
-    using i2cDmaChannel     = Mcu::Stm::Dma::Channel<dma1, 5, MCU>;
+    // full-duplex: AUX transmit
+    using relayAuxDmaWriteChannelComponent = Mcu::Components::DmaChannel<typename dma1::component_t, 5>;
 
     // half-duplex
     using sbus1DmaChannelComponent = Mcu::Components::DmaChannel<typename dma1::component_t, 6>;
     // input capture
     using pulseInDmaChannel = Mcu::Stm::Dma::Channel<dma1, 7, MCU>;
     // half-duplex
-    using relay1DmaChannelComponent = Mcu::Components::DmaChannel<typename dma2::component_t, 1>;
-    // half-duplex
-    using relayAuxDmaChannelComponent = Mcu::Components::DmaChannel<typename dma2::component_t, 2>;
+    using relay1DmaReadChannelComponent = Mcu::Components::DmaChannel<typename dma2::component_t, 1>;
+    // AUX: full-duplex receive or shared half-duplex channel
+    using relayAuxDmaReadChannelComponent = Mcu::Components::DmaChannel<typename dma2::component_t, 2>;
     // half-duplex
     using srv2DmaChannelComponent = Mcu::Components::DmaChannel<typename dma2::component_t, 3>;
     // half-duplex
@@ -404,7 +404,7 @@ struct Devices<SW01, Config, MCU> {
     using auxtx = Mcu::Stm::Pin<gpioa, 0, MCU>; // AF4
 
     struct RelayAuxConfig;
-    using relay_aux = RC::Protokoll::Crsf::V4::PacketRelay<4, RelayAuxConfig, MCU>;
+    using relay_aux = RC::Protokoll::Crsf::V5::PacketRelay<4, RelayAuxConfig, MCU>;
 
     struct SPortAuxConfig;
     using sport_aux = RC::Protokoll::SPort::V2::Client::Serial<4, SPortAuxConfig, MCU>;
@@ -425,7 +425,7 @@ struct Devices<SW01, Config, MCU> {
     using sbus1 = RC::Protokoll::SBus2::V4::Master<102, SBus1Config, MCU>;
 
     struct RelayConfig;
-    using relay1 = RC::Protokoll::Crsf::V4::PacketRelay<102, RelayConfig, MCU>;
+    using relay1 = RC::Protokoll::Crsf::V5::PacketRelay<102, RelayConfig, MCU>;
 
     struct IBusConfig;
     using ibus_in = RC::Protokoll::IBus::V2::Input<102, IBusConfig, MCU>;
@@ -471,20 +471,24 @@ struct Devices<SW01, Config, MCU> {
     using compass = Compass<CompassConfig>;
     
     struct RelayConfig {
-        using pin = sbus_crsf_pin;
+        using rxpin = sbus_crsf_pin;
+        using txpin = sbus_crsf_pin;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relay1DmaChannelComponent;
+        using dmaChRead = relay1DmaReadChannelComponent;
+        using dmaChWrite = void;
         using debug = void;
         using tp = void;
         using src = crsf_in::input;
         using dest = crsfBuffer;
     };
     struct RelayAuxConfig {
-        using pin = auxtx;
+        using txpin = auxtx;
+        using rxpin = auxrx;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relayAuxDmaChannelComponent;
+        using dmaChRead = relayAuxDmaReadChannelComponent;
+        using dmaChWrite = relayAuxDmaWriteChannelComponent;
         using debug = void;
         using tp = void;
         using src = crsf_in::input;
@@ -495,14 +499,14 @@ struct Devices<SW01, Config, MCU> {
         using pin_tx = auxtx;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relayAuxDmaChannelComponent;
+        using dmaChComponent = relayAuxDmaReadChannelComponent;
         using debug = void;
         using tp = void;
     };
     struct BtConfig {
         using clock = Devices::clock;
         using debug = Devices::debug;
-        using dmaChComponent = relayAuxDmaChannelComponent;
+        using dmaChComponent = relayAuxDmaReadChannelComponent;
         using systemTimer = Devices::systemTimer;
         using pin_rx = auxrx;
         using pin_tx = auxtx;
@@ -558,7 +562,7 @@ struct Devices<SW01, Config, MCU> {
         using pin = auxtx;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relayAuxDmaChannelComponent;
+        using dmaChComponent = relayAuxDmaReadChannelComponent;
         using debug = void;
         using tp = void;
         using callback = SPortSwitchCallback<SPortAuxCallbackConfig>;
@@ -575,7 +579,7 @@ struct Devices<SW01, Config, MCU> {
         using pin = sbus_crsf_pin;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relay1DmaChannelComponent;
+        using dmaChComponent = relay1DmaReadChannelComponent;
         using debug = void;
         using tp = void;
     };
@@ -583,7 +587,7 @@ struct Devices<SW01, Config, MCU> {
         using pin = sbus_crsf_pin;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relay1DmaChannelComponent;
+        using dmaChComponent = relay1DmaReadChannelComponent;
         using debug = void;
         using tp = void;
     };
@@ -591,7 +595,7 @@ struct Devices<SW01, Config, MCU> {
         using pin = sbus_crsf_pin;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relay1DmaChannelComponent;
+        using dmaChComponent = relay1DmaReadChannelComponent;
         using debug = Devices::debug;
         using callback = void;
         using tp = void;
@@ -600,7 +604,7 @@ struct Devices<SW01, Config, MCU> {
         using pin = sbus_crsf_pin;
         using clock = Devices::clock;
         using systemTimer = Devices::systemTimer;
-        using dmaChComponent = relay1DmaChannelComponent;
+        using dmaChComponent = relay1DmaReadChannelComponent;
         using debug = Devices::debug;
         using tp = void;
     };
