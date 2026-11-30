@@ -226,6 +226,13 @@ Bei Small11/Small12 teilen sich `Output 0` bis `3` sowie `Output 4` bis `7` jewe
 Andere Boards haben andere Timergruppen.
 `PWM Expo` ist als Parameter vorhanden, wird vom aktuell verwendeten Blinker jedoch nicht umgesetzt.
 
+==== Reset-Diagnose
+
+Bei Small11, Small12, WeAct und WMG0B1 zeigt `Reset PIN/IWDG` die Pin- und Watchdog-Resetzähler als `PIN:IWDG`. Die Zähler bleiben bei erhaltenem RAM über Resets bestehen, sättigen bei 255 und werden bei Power-Reset oder ungültigen RAM-Daten zurückgesetzt.
+Auf diesen Varianten startet der unabhängige Watchdog nach der Initialisierung und setzt das Gerät bei ausbleibender Bedienung nach nominell 500 ms zurück.
+
+`Last reset flags` zeigt die beim letzten Start gemeldeten Flags `PWR`, `PIN`, `IWDG`, `WWDG`, `SW`, `OBL` und `LPWR`. Mehrere Flags können gleichzeitig gesetzt sein und müssen nicht eindeutig eine Ursache identifizieren; `Unknown` bedeutet, dass keines dieser Flags gesetzt war. Bei Small10 und Nucleo wird der Watchdog nicht initialisiert und die Diagnose nicht angezeigt.
+
 ==== Morse, virtuelle Gruppen und Lauflicht
 
 `Morse` enthält den Text und die Zeiten für Dit, Dah, Zeichen- und Wortpausen in Einheiten von 100 ms.
@@ -583,6 +590,13 @@ Repeated widget commands can override menu tests.
 On Small11/Small12, `Output 0` to `3` share one PWM frequency, and `Output 4` to `7` share another.
 Other boards use different timer groups.
 `PWM Expo` is present as a parameter but is not implemented by the currently used blinker.
+
+==== Reset diagnostics
+
+On Small11, Small12, WeAct and WMG0B1, `Reset PIN/IWDG` shows pin and watchdog reset counts as `PIN:IWDG`. Counts survive resets while RAM is retained, saturate at 255, and are cleared on a power reset or invalid retained RAM data.
+On these variants the independent watchdog starts after initialization and resets the device after a nominal 500 ms without being serviced.
+
+`Last reset flags` shows the flags reported at the last startup: `PWR`, `PIN`, `IWDG`, `WWDG`, `SW`, `OBL` and `LPWR`. Multiple flags can be set and do not necessarily identify a single cause; `Unknown` means none of these flags was set. The watchdog is not initialized on Small10 or Nucleo, so the diagnostics are not shown.
 
 ==== Morse, virtual groups and running lights
 

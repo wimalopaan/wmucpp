@@ -703,6 +703,7 @@ struct Devices<SW21, Config, MCU> {
 
         adc::init();
         adc::oversample(7);
+        watchDog::init();
     }
 };
 
@@ -1558,6 +1559,7 @@ struct Devices<WeAct, Config, MCU> {
         pwm1::init();
 
         pwm2::start(); // synchron with pwm1 and pwm3;
+        watchDog::init();
     }
 };
 
