@@ -99,7 +99,13 @@ Im Cruisecontroller-Modus gilt dasselbe Kanalraster für beide WaveShare-Ausgän
 
 Die Eingangsauswahl und der Verbindungszustand werden durch die Zustandsmaschine in `gfsm_2.h` verwaltet. Dazu gehören unter anderem Initialisierung, I2C-Suche, Baudratenerkennung, verbundener und nicht verbundener Betrieb, Direktmodus sowie Kalibrierungszustände.
 
-Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 37 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
+Im aktuellen Build sind `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` und `SERIAL_DEBUG` aktiviert. `CRSF_ADDRESS` ist auf 192 gesetzt; `SW_VERSION` ist 38 und `HW_VERSION` ist 2. Die Build-Optionen stehen am Anfang von `rc720E32_02.cc`.
+
+=== Reset-Diagnose
+
+`Reset PIN/IWDG` zeigt die Anzahl der Pin- und Watchdog-Resets seit dem letzten Power-Reset als `PIN:IWDG`. Die Zähler bleiben bei erhaltenem RAM über Resets bestehen, sättigen bei 255 und werden bei Power-Reset oder ungültigen RAM-Daten zurückgesetzt.
+
+`Last reset flags` zeigt die vom Mikrocontroller beim letzten Start gemeldeten Flags: `PWR` (Power), `PIN`, `IWDG`, `WWDG`, `SW` (Software), `OBL` (Option-Bytes) und `LPWR` (Low-Power). Mehrere Flags können gleichzeitig gesetzt sein und sind nicht zwingend eindeutig einer einzelnen Ursache zuzuordnen. `Unknown` bedeutet, dass keines dieser Flags gesetzt war.
 
 == Konfiguration im Flash
 
@@ -107,7 +113,7 @@ Die Konfiguration liegt in einer dedizierten Flash-Seite von 2 KiB. Das Format i
 
 Beim Start werden gültige Datensätze geladen. Ungültige oder nicht unterstützte Datensätze führen zu Standardwerten. Datensätze der Formatversion 1 und ältere rohe Konfigurationen werden beim Start in das aktuelle Format migriert; rohe Konfigurationen werden best-effort erkannt. Es gibt nur einen Speicherplatz: Wird ein Schreibvorgang unterbrochen oder schlägt er fehl, kann die vorherige Konfiguration verloren gehen.
 
-Die hardwarefreien Tests für Speicherformat und Schottelzuordnung laufen aus diesem Verzeichnis mit:
+Die hardwarefreien Tests für Speicherformat, Schottelzuordnung und Reset-Zähler laufen aus diesem Verzeichnis mit:
 
 [source,console]
 ----

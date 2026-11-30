@@ -144,6 +144,13 @@ ASSERT(SIZEOF(.eeprom) == 2048, "EEPROM configuration must occupy one flash page
 	__bss_end__ = _ebss;
   } >RAM
 
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(4);
+    KEEP (*(.noinit .noinit.*))
+    . = ALIGN(4);
+  } >RAM
+
   /* User_heap_stack section, used to check that there is enough RAM left */
   ._user_heap_stack :
   {

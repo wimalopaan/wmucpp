@@ -130,6 +130,9 @@ struct CrsfCallback {
         update();
     }
     static inline Param_t parameter(const uint8_t index) {
+        if constexpr(!std::is_void_v<watchdog>) {
+            makeWdgString();
+        }
         if (index < params.size()) {
             return params[index];
         }
@@ -142,30 +145,54 @@ struct CrsfCallback {
         return false;
     }
     static inline std::array<char, 16> mWdgString = {};
+    static inline std::array<char, 48> mResetFlagsString = {};
 
     static inline void makeWdgString()
         requires(!std::is_void_v<watchdog>)
     {
+        etl::BufferWriter writer{mWdgString};
 #ifdef USE_WATCHDOG_TEST
-        auto [ptr, e] = std::to_chars(std::begin(mWdgString), std::end(mWdgString), watchdog::testCount());
-        *ptr++ = ':';
-        auto r = std::to_chars(ptr, std::end(mWdgString), watchdog::wdgResets());
-        *r.ptr = '\0';
+        writer.append(watchdog::testCount());
 #else
-        auto [ptr, e] = std::to_chars(std::begin(mWdgString), std::end(mWdgString), watchdog::pinResets());
-        *ptr++ = ':';
-        auto r = std::to_chars(ptr, std::end(mWdgString), watchdog::wdgResets());
-        *r.ptr = '\0';
+        writer.append(watchdog::pinResets());
 #endif
+        writer.append(':');
+        writer.append(watchdog::wdgResets());
+        if (!writer.finish()) {
+            IO::outl<debug>("# Reset count formatting failed");
+        }
+
+        const uint32_t flags = watchdog::resetFlags();
+        etl::BufferWriter flagWriter{mResetFlagsString};
+        bool any = false;
+        const auto appendFlag = [&](const uint32_t mask, const char* text) {
+            if (flags & mask) {
+                if (any) {
+                    flagWriter.append('+');
+                }
+                flagWriter.append(text);
+                any = true;
+            }
+        };
+        appendFlag(RCC_CSR_PWRRSTF, "PWR");
+        appendFlag(RCC_CSR_PINRSTF, "PIN");
+        appendFlag(RCC_CSR_IWDGRSTF, "IWDG");
+        appendFlag(RCC_CSR_WWDGRSTF, "WWDG");
+        appendFlag(RCC_CSR_SFTRSTF, "SW");
+        appendFlag(RCC_CSR_OBLRSTF, "OBL");
+        appendFlag(RCC_CSR_LPWRRSTF, "LPWR");
+        if (!any) {
+            flagWriter.append("Unknown");
+        }
+        if (!flagWriter.finish()) {
+            IO::outl<debug>("# Reset flags formatting failed");
+        }
     }
 
     static inline const char* name() {
         return &mName[0];
     }
     static inline uint32_t serialNumber() {
-        if constexpr(!std::is_void_v<watchdog>) {
-            makeWdgString();
-        }
         return mSerialNumber;
     }
     static inline uint32_t hwVersion() {
@@ -387,6 +414,9 @@ struct CrsfCallback {
 #endif
     }
     static inline void serialize(const uint8_t index, auto& buffer, const RC::Protokoll::Crsf::V4::Lua::CmdStep step = RC::Protokoll::Crsf::V4::Lua::CmdStep::Idle) {
+        if constexpr(!std::is_void_v<watchdog>) {
+            makeWdgString();
+        }
         params[index].serialize(buffer, params, step, index);
     }
     static inline void setI2CDev(const uint8_t dev, const uint8_t adr) {
@@ -918,7 +948,12 @@ private:
         constexpr bool countOnly = std::is_same_v<std::remove_cvref_t<decltype(p)>, ParameterCounter>;
         addNode(p, Param_t{0, PType::Folder, ""});
         addNode(p, Param_t{0, PType::Info, "Version(HW/SW)", &mVersionString[0]});
-        addNode(p, Param_t{0, PType::Info, "Watchdog", &mWdgString[0]});
+#ifdef USE_WATCHDOG_TEST
+        addNode(p, Param_t{0, PType::Info, "Test/IWDG", &mWdgString[0]});
+#else
+        addNode(p, Param_t{0, PType::Info, "Reset PIN/IWDG", &mWdgString[0]});
+#endif
+        addNode(p, Param_t{0, PType::Info, "Last reset flags", &mResetFlagsString[0]});
         addNode(p, Param_t{0, PType::Sel,  "Mode", "Dual-Schottel-Controller;Cruise-Controller;EByte-Relay-Mode", &eeprom.mode, 0, 2, [](const store_t v){
                                if (v == 2) {
                                    // set all to none

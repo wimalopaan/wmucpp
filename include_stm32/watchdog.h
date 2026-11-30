@@ -26,6 +26,7 @@
 #include "units.h"
 #include "concepts.h"
 #include "rcc.h"
+#include "watchdog_counters.h"
 
 // avoids linker warning
 __attribute__((__section__(".noinit")))
@@ -34,6 +35,10 @@ __attribute__((__section__(".noinit")))
 static inline volatile uint8_t wdg_count;
 __attribute__((__section__(".noinit")))
 static inline volatile uint32_t test_count;
+__attribute__((__section__(".noinit")))
+static inline volatile uint32_t watchdog_marker;
+__attribute__((__section__(".noinit")))
+static inline volatile uint32_t watchdog_marker_inverse;
 
 template<typename Config>
 struct WatchDog {
@@ -46,21 +51,24 @@ struct WatchDog {
 #else
 #error "unsupported power reset flag"
 #endif
-        if (RCC->CSR & powerResetFlag) {
-            pin_count = 0;
-            wdg_count = 0;
+        mResetFlags = RCC->CSR;
+        const bool powerReset = mResetFlags & powerResetFlag;
+        constexpr uint32_t marker = 0x57444731;
+        const bool validCounters = !powerReset && (watchdog_marker == marker) &&
+                                   (watchdog_marker_inverse == ~marker);
+        const WatchdogCounters::Counts previous = validCounters ?
+            WatchdogCounters::Counts{pin_count, wdg_count} : WatchdogCounters::Counts{0, 0};
+        const auto counts = WatchdogCounters::update(previous, powerReset,
+                                                     mResetFlags & RCC_CSR_PINRSTF,
+                                                     mResetFlags & RCC_CSR_IWDGRSTF);
+        pin_count = counts.pin;
+        wdg_count = counts.watchdog;
+        if (!validCounters) {
             test_count = 0;
-            RCC->CSR = RCC_CSR_RMVF;
         }
-        else {
-            if (RCC->CSR & RCC_CSR_IWDGRSTF) {
-                wdg_count = wdg_count + 1;
-            }
-            if (RCC->CSR & RCC_CSR_PINRSTF) {
-                pin_count = pin_count + 1;
-            }
-            RCC->CSR = RCC_CSR_RMVF;
-        }
+        watchdog_marker = marker;
+        watchdog_marker_inverse = ~marker;
+        RCC->CSR = RCC_CSR_RMVF;
 
         RCC->CSR |= RCC_CSR_LSION;
         while(!(RCC->CSR & RCC_CSR_LSIRDY));
@@ -90,6 +98,9 @@ struct WatchDog {
     static inline uint32_t testCount() {
         return test_count;
     }
+    static inline uint32_t resetFlags() {
+        return mResetFlags;
+    }
     static inline void testLoop() {
         test_count = 0;
         while(true) {
@@ -97,6 +108,7 @@ struct WatchDog {
         }
     }
 private:
+    static inline uint32_t mResetFlags = 0;
     static inline void reset() {
         IWDG->KR = 0x0000aaaa;
     }

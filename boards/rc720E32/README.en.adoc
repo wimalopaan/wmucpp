@@ -99,7 +99,13 @@ In cruise-controller mode, both WaveShare outputs use the same channel mapping. 
 
 Input selection and connection state are managed by the state machine in `gfsm_2.h`. Its states include initialization, I2C scanning, baud-rate detection, connected and disconnected operation, direct mode and calibration.
 
-The current build enables `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` and `SERIAL_DEBUG`. `CRSF_ADDRESS` is set to 192; `SW_VERSION` is 37 and `HW_VERSION` is 2. Build options are at the start of `rc720E32_02.cc`.
+The current build enables `WAVESHARE_V4`, `SERVO_CALIBRATION`, `ESCAPE32_ASCII` and `SERIAL_DEBUG`. `CRSF_ADDRESS` is set to 192; `SW_VERSION` is 38 and `HW_VERSION` is 2. Build options are at the start of `rc720E32_02.cc`.
+
+=== Reset diagnostics
+
+`Reset PIN/IWDG` shows pin and watchdog reset counts since the last power reset as `PIN:IWDG`. The counts survive resets while RAM is retained, saturate at 255, and are cleared on a power reset or invalid retained RAM data.
+
+`Last reset flags` shows the flags reported by the microcontroller at the last startup: `PWR` (power), `PIN`, `IWDG`, `WWDG`, `SW` (software), `OBL` (option bytes) and `LPWR` (low power). Multiple flags can be set and do not necessarily identify a single cause. `Unknown` means none of these flags was set.
 
 == Flash configuration
 
@@ -107,7 +113,7 @@ The configuration is stored in a dedicated 2 KiB flash page. The format in `stor
 
 Valid records are loaded at startup. Invalid or unsupported records cause the firmware to use defaults. Version 1 records and older raw configurations are migrated to the current format at startup; raw configurations are detected on a best-effort basis. There is only one storage slot: an interrupted or failed write can invalidate the previous configuration.
 
-From this directory, run the hardware-independent storage format and Schottel mapping tests with:
+From this directory, run the hardware-independent storage format, Schottel mapping and reset counter tests with:
 
 [source,console]
 ----
