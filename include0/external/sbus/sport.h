@@ -67,25 +67,26 @@ namespace External {
 
             struct ProtocollAdapter {
                 inline static constexpr External::Tick<Timer> idleTicks{1_ms};
-                inline static constexpr External::Tick<Timer> frameTicks{5_ms};
+                inline static constexpr External::Tick<Timer> frameTicks{12_ms};
                 using requests_t = uint8_t;
                 static inline bool process(const std::byte b) {
                     static CheckSum cs;
-                    if (b == 0x7e_B && mState != State::Reply && mState != State::WaitReplyComplete) {
-                        if (mState == State::Command) {
-                            tp::toggle();
-                            ++mErrors;
-                        }
-                        mState = State::Request;
-                        mStateTick.reset();
-                        mEscaped = false;
-                        return true;
-                    }
                     switch(mState) {
-                    case State::Init: 
+                    case State::Init:
+                    case State::ReplyWait:
+                        if (b == 0x7e_B) {
+                            mState = State::Request;
+                            mStateTick.reset();
+                            mEscaped = false;
+                        }
                         break;
                     case State::Request: 
-                        if (b == mPhysId) {
+                        if (b == 0x7e_B) {
+                            mState = State::Request;
+                            mStateTick.reset();
+                            mEscaped = false;
+                        }
+                        else if (b == mPhysId) {
                             ++mRequests;
                             ++mPackagesCounter;
                             mState = State::IdleWait;
@@ -96,7 +97,12 @@ namespace External {
                         }
                         break;
                     case State::IdleWait:
-                        if ((b == 0x31_B) || (b == 0x10_B)) {
+                        if (b == 0x7e_B) {
+                            mState = State::Request;
+                            mStateTick.reset();
+                            mEscaped = false;
+                        }
+                        else if ((b == 0x31_B) || (b == 0x10_B)) {
                             cs = CheckSum{};
                             cs += b;
                             mCount = 0;
@@ -109,9 +115,15 @@ namespace External {
                             mState = State::Init;
                         }
                         break;
-                    case State::ReplyWait:
-                        break;
                     case State::Command: {
+                        if (b == 0x7e_B) {
+                            tp::toggle();
+                            ++mErrors;
+                            mState = State::Request;
+                            mStateTick.reset();
+                            mEscaped = false;
+                            break;
+                        }
                         auto value = b;
                         if (mEscaped) {
                             if (b != 0x5d_B && b != 0x5e_B) {
