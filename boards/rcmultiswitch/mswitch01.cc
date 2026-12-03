@@ -79,7 +79,10 @@
 // Attention: activating S.Port response and if the sensor was discovered by EdgeTx, it
 // is impossible to send data from EdgeTx to the sensor: LUA sportTelemetryPush() will fail in this case.
 // So, be sure to delete the sensor prior to use the lvglMultiSwitchWidget!
-// #define SPORT_NORESPONSE
+// Even if SPORT_NORESPONSE is active, using a XJT module, the sensor appears in the sensor list! 
+// Be sure to delete the sensor after sensor-search.
+
+#define SPORT_NORESPONSE
 
 #define SPORT_PHY External::SPort2::SensorId::ID1 // be aware, that ID1 equals 0 in the widget setup, ID2 equals 1, and so forth ...
 #define SPORT_APP 0x51 // dec: 81
