@@ -177,12 +177,14 @@ struct Serial<Protocoll::SPort, Config> {
     template<typename PA>
     using sensorUsart = AVR::Usart<uartPosition, PA, AVR::UseInterrupts<false>, AVR::ReceiveQueueLength<0>, AVR::SendQueueLength<16>>;
     struct Provider {
-        inline static constexpr auto valueId = External::SPort::ValueId::DIY;
+        inline static auto valueId() {
+            return External::SPort2::ValueId(uint16_t(External::SPort2::ValueId::DIY2) + commandDecoder::address());
+        }
         inline static uint32_t value() {
             return 1234;
         }
     };
-    using sensor = External::SPort2::Sensor<SPORT_PHY, sensorUsart, systemTimer, Meta::List<Provider>, commandDecoder>;
+    using sensor = External::SPort2::Sensor<SPORT_SENSOR_PHY, sensorUsart, systemTimer, Meta::List<Provider>, commandDecoder, AVR::NoPin, SPORT_PHY>;
     using protocoll_adapter = sensor::ProtocollAdapter;
     using serial = sensor;
 

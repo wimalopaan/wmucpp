@@ -32,6 +32,9 @@ struct SPortCommandCallback {
             }
         }
     }
+    static inline uint8_t address() {
+        return mAddress;
+    }
     private:
     static inline uint8_t mAddress = DEFAULT_ADDRESS;
 };

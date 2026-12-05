@@ -13,7 +13,8 @@ namespace External {
         enum class SensorId : uint8_t { ID1  = 0x00, ID2  = 0xA1, ID3  = 0x22, ID4  = 0x83, ID5  = 0xE4, ID6  = 0x45, ID7  = 0xC6,
                                         ID8  = 0x67, ID9  = 0x48, ID10 = 0xE9, ID11 = 0x6A, ID12 = 0xCB, ID13 = 0xAC, ID14 = 0x0D,
                                         ID15 = 0x8E, ID16 = 0x2F, ID17 = 0xD0, ID18 = 0x71, ID19 = 0xF2, ID20 = 0x53, ID21 = 0x34,
-                                        ID22 = 0x95, ID23 = 0x16, ID24 = 0xB7, ID25 = 0x98, ID26 = 0x39, ID27 = 0xBA, ID28 = 0x1B, ID_IGNORE = 0xFF };
+                                        ID22 = 0x95, ID23 = 0x16, ID24 = 0xB7, ID25 = 0x98, ID26 = 0x39, ID27 = 0xBA, ID28 = 0x1B,
+                                        ID_IGNORE = 0xFF };
         
         constexpr std::array sensor_ids{SensorId::ID1, SensorId::ID2, SensorId::ID3, SensorId::ID4, SensorId::ID5, SensorId::ID6,
                                        SensorId::ID7, SensorId::ID8, SensorId::ID9, SensorId::ID10, SensorId::ID11, SensorId::ID12,
@@ -46,14 +47,18 @@ namespace External {
             DIY2    = 0x5200, // 255: DIY (State Info)
         };
 
-        template<SensorId ID, template<typename> typename Uart, typename Timer, typename ProviderList = Meta::List<>, typename Callback = void, typename tp = NoPin>
+        // A separate CommandID is receive-only; ID remains the responding sensor ID.
+        // ID_IGNORE preserves the legacy single-ID behavior.
+        template<SensorId ID, template<typename> typename Uart, typename Timer, typename ProviderList = Meta::List<>, typename Callback = void, typename tp = NoPin, SensorId CommandID = SensorId::ID_IGNORE>
         struct Sensor;
 
-        template<SensorId ID, template<typename> typename Uart, typename Timer, typename... Providers, typename Callback, typename tp>
-        struct Sensor<ID, Uart, Timer, Meta::List<Providers...>, Callback, tp> {
+        template<SensorId ID, template<typename> typename Uart, typename Timer, typename... Providers, typename Callback, typename tp, SensorId CommandID>
+        struct Sensor<ID, Uart, Timer, Meta::List<Providers...>, Callback, tp, CommandID> {
             using providerList = Meta::List<Providers...>;
             inline static constexpr auto numberOfProviders = sizeof...(Providers);
             static_assert(numberOfProviders > 0, "need at least one provider");
+            static_assert(CommandID == SensorId::ID_IGNORE || CommandID != ID,
+                          "SPORT command and sensor IDs must differ");
             
             using index_type = etl::uint_ranged_circular<uint8_t, 0, numberOfProviders - 1>;
 
@@ -86,9 +91,10 @@ namespace External {
                             mStateTick.reset();
                             mEscaped = false;
                         }
-                        else if (b == mPhysId) {
+                        else if ((b == mPhysId) || ((CommandID != SensorId::ID_IGNORE) && (b == std::byte(CommandID)))) {
                             ++mRequests;
                             ++mPackagesCounter;
+                            mReplyRequest = (CommandID == SensorId::ID_IGNORE) || (b != std::byte(CommandID));
                             mState = State::IdleWait;
                             mStateTick.reset();
                         }
@@ -142,7 +148,7 @@ namespace External {
                         }
                         if (mCount == mData.size()) {
                             if (cs == value) {
-                                if (mData[0] == 0x31_B) {
+                                if ((mData[0] == 0x31_B) && ((CommandID == SensorId::ID_IGNORE) || !mReplyRequest)) {
                                     ++mCommands;
                                     if constexpr(!std::is_same_v<Callback, void>) {
                                         Callback::decode(mData);
@@ -178,7 +184,7 @@ namespace External {
 #ifdef SPORT_NORESPONSE
                             mState = State::Init;
 #else
-                            mState = State::ReplyWait;
+                            mState = mReplyRequest ? State::ReplyWait : State::Init;
 #endif
                         });
                         break;
@@ -200,6 +206,7 @@ namespace External {
                     }
                 }
                 inline static void id(const SensorId v) {
+                    assert(CommandID == SensorId::ID_IGNORE || v != CommandID);
                     mPhysId = std::byte(v);
                 }
                 inline static uint8_t requests() {
@@ -223,6 +230,7 @@ namespace External {
                 static inline std::array<std::byte, 7> mData{};
                 static inline uint8_t mCount = 0;
                 static inline bool mEscaped = false;
+                static inline bool mReplyRequest = false;
                 static inline External::Tick<Timer> mStateTick;
                 static inline std::byte mPhysId{std::byte(ID)};
                 static inline requests_t mRequests{};
@@ -281,7 +289,14 @@ namespace External {
                 CheckSum cs;
                 stuffResponse(0x10_B, cs);
                 Meta::visitAt<providerList>(mActualProvider, [&]<typename P>(Meta::Wrapper<P>){
-                                                auto id = ValueId(uint16_t(P::valueId) + mActualProvider);
+                                                const auto id = []{
+                                                    if constexpr(requires { P::valueId(); }) {
+                                                        return ValueId(P::valueId());
+                                                    }
+                                                    else {
+                                                        return ValueId(uint16_t(P::valueId) + mActualProvider);
+                                                    }
+                                                }();
                                                 stuff(id, cs);
                                                 stuff(P::value(), cs);
                                             });

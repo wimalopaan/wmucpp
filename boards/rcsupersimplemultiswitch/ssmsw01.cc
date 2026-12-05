@@ -49,13 +49,27 @@
 
 #define DEBUG_BAUDRATE 115'200 // only availabe on MCU with more than one UART since S.Port is half-duplex
 
-// Attention: activating S.Port response and if the sensor was discovered by EdgeTx, it
-// is impossible to send data from EdgeTx to the sensor: LUA sportTelemetryPush() will fail in this case.
-// So, be sure to delete the sensor prior to use the lvglMultiSwitchWidget!
+// Defined: no replies on SPORT_SENSOR_PHY, so no recognition value is sent to EdgeTX.
+// Commented out: polls on SPORT_SENSOR_PHY receive value 1234 with App-ID
+// 0x5200 + switch address, allowing EdgeTX to discover the MultiSwitch as a sensor.
+// In both cases, SPORT_PHY never replies and still accepts 0x31 write commands
+// with App-ID 0x5100 + switch address.
 // #define SPORT_NORESPONSE
 
+// All MultiSwitches on the same bus MUST share SPORT_PHY for switching.
+// Reserve it exclusively for MultiSwitch commands; no other device may use it.
+#ifndef SPORT_PHY
 #define SPORT_PHY External::SPort2::SensorId::ID1 // be aware, that ID1 equals 0 in the widget setup, ID2 equals 1, and so forth ...
+#endif
 #define SPORT_APP 0x51 // dec: 81
+
+// Each MultiSwitch MUST have its own recognition ID, distinct from SPORT_PHY
+// and every other device on the bus (including other MultiSwitches).
+// The default only avoids the command ID; explicitly assign IDs on a shared bus.
+// Physical IDs are independent of the switch address (App-ID: 0x5200 + address).
+#ifndef SPORT_SENSOR_PHY
+#define SPORT_SENSOR_PHY (SPORT_PHY == External::SPort2::SensorId::ID2 ? External::SPort2::SensorId::ID3 : External::SPort2::SensorId::ID2)
+#endif
 
 #define USE_ACTIVE_LOW_OUPUTS
 #define USE_ADR_PINS
@@ -538,12 +552,14 @@ namespace SPort {
         template<typename PA>
         using sensorUsart = AVR::Usart<inputUsartPosition, PA, AVR::UseInterrupts<false>, AVR::ReceiveQueueLength<0>, AVR::SendQueueLength<16>>;
         struct Provider {
-            inline static constexpr auto valueId = External::SPort::ValueId::DIY;
+            inline static auto valueId() {
+                return External::SPort2::ValueId(uint16_t(External::SPort2::ValueId::DIY2) + cb::address());
+            }
             inline static uint32_t value() {
                 return 1234;
             }
         };
-        using sensor = External::SPort2::Sensor<SPORT_PHY, sensorUsart, systemTimer, Meta::List<Provider>, cb>;
+        using sensor = External::SPort2::Sensor<SPORT_SENSOR_PHY, sensorUsart, systemTimer, Meta::List<Provider>, cb, AVR::NoPin, SPORT_PHY>;
 
 #ifdef DEBUG_OUTPUT
 #if defined(USE_SSMSW01)

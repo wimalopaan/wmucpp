@@ -44,17 +44,40 @@
 
 #define DEBUG_BAUDRATE 115'200 // only availabe on MCU with more than one UART since S.Port is half-duplex
 
-// Attention: activating S.Port response and if the sensor was discovered by EdgeTx, it
-// is impossible to send data from EdgeTx to the sensor: LUA sportTelemetryPush() will fail in this case.
-// So, be sure to delete the sensor prior to use the lvglMultiSwitchWidget!
-// Even if SPORT_NORESPONSE is active, using a XJT module, the sensor appears in the sensor list! 
-// Be sure to delete the sensor after sensor-search.
-
+// Defined: no replies on SPORT_SENSOR_PHY, so no recognition value is sent to EdgeTX.
+// Commented out: polls on SPORT_SENSOR_PHY receive value 1234 with App-ID
+// 0x5200 + switch address, allowing EdgeTX to discover the MultiSwitch as a sensor.
+// In both cases, SPORT_PHY never replies and still accepts 0x31 write commands
+// with App-ID 0x5100 + switch address.
 #define SPORT_NORESPONSE
 
+// All MultiSwitches on the same bus MUST share SPORT_PHY for switching.
+// Reserve it exclusively for MultiSwitch commands; no other device may use it.
+#ifndef SPORT_PHY
 #define SPORT_PHY External::SPort2::SensorId::ID1 // be aware, that ID1 equals 0 in the widget setup, ID2 equals 1, and so forth ...
+#endif
 #define SPORT_APP 0x51 // dec: 81
 
+// Each MultiSwitch MUST have its own recognition ID, distinct from SPORT_PHY
+// and every other device on the bus (including other MultiSwitches).
+// The default only avoids the command ID; explicitly assign IDs on a shared bus.
+// Physical IDs are independent of the switch address (App-ID: 0x5200 + address).
+#ifndef SPORT_SENSOR_PHY
+#define SPORT_SENSOR_PHY (SPORT_PHY == External::SPort2::SensorId::ID2 ? External::SPort2::SensorId::ID3 : External::SPort2::SensorId::ID2)
+#endif
+
 // #define USE_ACTIVE_LOW_OUPUTS
+
+// There are a few funny limits with ISRM/ACCESS modules:
+// An XJT polls the 28 physical IDs in turn, so a given ID only comes up every 336 ms. While an ID keeps answering, though, the XJT polls it every 24 ms. With a push every 200 ms, the script falls back into the slow round, and many pushes return false because the previous packet is still waiting.
+
+// It works much better to push the next value as soon as the buffer is free. sportTelemetryPush() without arguments tells you: true free, false busy, nil no module that can send S.Port data:
+// if sportTelemetryPush() then
+//   sportTelemetryPush(0, 0x31, 0x5100, value)
+// end
+// With the XJT, that gave about 20–24 packets/s here, instead of about 3 with the 200 ms timer. With an XJT or a MULTI module, the module sets the pace: the buffer only becomes free when the module can take the next packet.
+// With ISRM, the buffer is free again almost at once, whatever the air link can carry, so the script has to limit its own rate. As far as I can tell, the ISRM:
+// queues the packets in a small buffer (about 28 packets), shared with its own telemetry;
+// sends about one packet every 8 ms over the air with 8 or 16 channels, but only about one every 32 ms with 24 channels;
 
 

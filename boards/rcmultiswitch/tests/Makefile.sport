@@ -1,0 +1,31 @@
+CXX = avr-g++
+OBJCOPY = avr-objcopy
+CPPFLAGS += -I../../../include0 -I../../../include0/std -DF_CPU=16000000 -DNDEBUG
+CXXFLAGS += -std=c++23 -Os -mmcu=atmega1284p -funsigned-char -fshort-enums -Wall -Wextra
+TEST_BINARIES = sport_split.hex sport_split_noresponse.hex
+
+.DEFAULT_GOAL := check
+.PHONY: check clean
+
+check: $(TEST_BINARIES)
+	@for binary in $(TEST_BINARIES); do \
+		status=0; timeout 5s simavr -m atmega1284p -f 16000000 $$binary >$$binary.log 2>&1 || status=$$?; \
+		cat $$binary.log; \
+		if [ $$status -ne 0 ] && [ $$status -ne 124 ]; then exit $$status; fi; \
+		if grep -q 'SPORT split: FAIL' $$binary.log || ! grep -q 'SPORT split: PASS' $$binary.log; then exit 1; fi; \
+	done
+
+sport_split.elf: sport_split.cc Makefile.sport
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP $< -o $@
+
+sport_split_noresponse.elf: sport_split.cc Makefile.sport
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSPORT_NORESPONSE -MMD -MP $< -o $@
+
+$(TEST_BINARIES): %.hex: %.elf
+	$(OBJCOPY) -O ihex -R .eeprom $< $@
+
+clean:
+	$(RM) -- $(TEST_BINARIES) sport_split.elf sport_split_noresponse.elf \
+		sport_split.d sport_split_noresponse.d sport_split.hex.log sport_split_noresponse.hex.log
+
+-include sport_split.d sport_split_noresponse.d
