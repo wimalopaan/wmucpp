@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <chrono>
+#include <type_traits>
 
 #include <external/units/physical.h>
 
@@ -29,15 +30,22 @@ namespace AVR {
     template<const auto& ResetInterval, typename MCU = DefaultMcuType>
     struct WatchDog;
     
-    template<const auto& ResetInterval, AVR::Concepts::At01Series MCU>
+    template<const auto& ResetInterval, AVR::Concepts::At01DxSeries MCU>
     struct WatchDog<ResetInterval, MCU> {
         inline static constexpr auto mcu_wd = AVR::getBaseAddr<typename MCU::WatchDog>;
         
-        inline static constexpr auto resetInterval = External::Units::duration_cast<std::chrono::milliseconds>(ResetInterval);
+        inline static constexpr auto resetInterval = []{
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(ResetInterval)>, std::chrono::milliseconds>) {
+                return ResetInterval;
+            }
+            else {
+                return External::Units::duration_cast<std::chrono::milliseconds>(ResetInterval);
+            }
+        }();
         
         inline static constexpr auto pv = []{
             for(auto pv : MCU::WatchDog::periodValues) {
-                if (pv.timeout > (resetInterval * 2)) {
+                if (pv.timeout.value > (uint32_t{resetInterval.value} * 2)) {
                     return pv.bits;
                 }
             }

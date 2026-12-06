@@ -77,7 +77,7 @@
 #define DEBUG_BAUDRATE 115'200 // only availabe on MCU with more than one UART since S.Port is half-duplex
 
 // Defined: no replies on SPORT_SENSOR_PHY, so no recognition value is sent to EdgeTX.
-// Commented out: polls on SPORT_SENSOR_PHY receive value 1234 with App-ID
+// Commented out: polls on SPORT_SENSOR_PHY receive the watchdog reset count with App-ID
 // 0x5200 + switch address, allowing EdgeTX to discover the MultiSwitch as a sensor.
 // In both cases, SPORT_PHY never replies and still accepts 0x31 write commands
 // with App-ID 0x5100 + switch address.
@@ -114,6 +114,8 @@
 #include <mcu/internals/ccp.h>
 #include <mcu/internals/clock.h>
 #include <mcu/internals/systemclock.h>
+#include <mcu/internals/watchdog.h>
+#include <mcu/internals/reset.h>
 #include <mcu/internals/usart.h>
 #include <mcu/internals/portmux.h>
 #include <mcu/internals/adc.h>
@@ -143,9 +145,12 @@ using namespace External::Units::literals;
 
 namespace  {
     constexpr auto fRtc = 2000_Hz; // 500µs resolution
+    constexpr auto watchdogInterval = 100_ms;
 }
 
 using ccp = Cpu::Ccp<>;
+using wdt = WatchDog<watchdogInterval>;
+using reset = Reset<>;
 using clock = Clock<>;
 using sigrow = SigRow<>;
 using systemTimer = SystemTimer<Component::Rtc<0>, fRtc>;
@@ -403,7 +408,7 @@ namespace SPort {
                 return External::SPort2::ValueId(uint16_t(External::SPort2::ValueId::DIY2) + cb::address());
             }
             inline static uint32_t value() {
-                return 1234;
+                return reset::watchDogResets();
             }
         };
         using sensor = External::SPort2::Sensor<SPORT_SENSOR_PHY, sensorUsart, systemTimer, Meta::List<Provider>, cb, AVR::NoPin, SPORT_PHY>;
@@ -543,6 +548,7 @@ using devices = SumDV3::Devices<DevsConfig>;
 #endif
 
 int main() {
+    reset::init();
     portmux::init();
     ccp::unlock([]{
 #if defined(__AVR_AVR128DA32__) or defined(__AVR_AVR128DA28__)
@@ -561,10 +567,12 @@ int main() {
     systemTimer::init();
 
     devices::init();
+    wdt::init<ccp>();
     while(true) {
         devices::periodic();
         systemTimer::periodic([] static {
             devices::ratePeriodic();
+            wdt::reset();
         });
     }
 }

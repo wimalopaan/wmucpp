@@ -181,7 +181,7 @@ struct Serial<Protocoll::SPort, Config> {
             return External::SPort2::ValueId(uint16_t(External::SPort2::ValueId::DIY2) + commandDecoder::address());
         }
         inline static uint32_t value() {
-            return 1234;
+            return Config::reset::watchDogResets();
         }
     };
     using sensor = External::SPort2::Sensor<SPORT_SENSOR_PHY, sensorUsart, systemTimer, Meta::List<Provider>, commandDecoder, AVR::NoPin, SPORT_PHY>;

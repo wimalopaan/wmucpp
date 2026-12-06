@@ -20,6 +20,8 @@
 
 #include <mcu/avr.h>
 #include <mcu/internals/systemclock.h>
+#include <mcu/internals/watchdog.h>
+#include <mcu/internals/reset.h>
 #include <mcu/internals/usart.h>
 #include <mcu/internals/portmux.h>
 #include <mcu/internals/adc.h>
@@ -62,6 +64,9 @@ struct Devices<SSMSW01, Config> {
     using protocoll = Config::protocoll;
 
     using systemTimer = AVR::SystemTimer<Component::Rtc<0>, fRtc>;
+    static inline constexpr auto watchdogInterval = 100_ms;
+    using wdt = AVR::WatchDog<watchdogInterval>;
+    using reset = AVR::Reset<>;
 
     using usart1Position = AVR::Portmux::Position<Component::Usart<1>, Portmux::Default>;
     using portmux = AVR::Portmux::StaticMapper<Meta::List<usart1Position>>;
@@ -120,6 +125,7 @@ struct Devices<SSMSW01, Config> {
     using input = Serial<protocoll, InputConfig>;
 
     struct InputConfig {
+        using reset = Devices::reset;
         using systemTimer = Devices::systemTimer;
         using uartPosition = Devices::usart1Position;
         using ledGroups = Meta::List<Devices::leds, Devices::leds2>;

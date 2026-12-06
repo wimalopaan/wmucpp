@@ -55,11 +55,14 @@ int main() {
 #error "wrong input selection"
 #endif
 
+    devices::reset::init();
     gfsm::init();
+    devices::wdt::template init<AVR::Cpu::Ccp<>>();
     while(true) {
         gfsm::periodic();
         devices::systemTimer::periodic([] static {
                                            gfsm::ratePeriodic();
+                                           devices::wdt::reset();
                                        });
     }
 }

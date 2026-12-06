@@ -24,6 +24,8 @@
 #include "components/cpu.h"
 #include "components/clock_da32.h"
 #include "components/rtc.h"
+#include "components/watchdog.h"
+#include "components/reset.h"
 #include "components/cclda4.h"
 #include "components/port0.h"
 #include "components/portmux_da32.h"

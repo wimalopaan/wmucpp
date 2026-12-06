@@ -3,6 +3,7 @@
 #include <etl/output.h>
 #include <etl/meta.h>
 #include <external/sbus/sport.h>
+#include <mcu/internals/reset.h>
 
 #define DEFAULT_ADDRESS 0
 #define SPORT_APP 0x51
@@ -73,10 +74,11 @@ namespace {
 
     template<uint8_t N>
     struct Provider {
+        static inline volatile AVR::detail::WatchDogResetCounter resets{};
         static auto valueId() {
             return External::SPort2::ValueId(0x5200 + Callback<N>::address());
         }
-        static uint32_t value() { return 1234; }
+        static uint32_t value() { return resets.count; }
     };
 
     template<typename PA>
@@ -116,9 +118,10 @@ namespace {
     }
 
     template<typename UART>
-    void checkReply(uint8_t address) {
+    void checkReply(uint8_t address, uint32_t expectedValue) {
 #ifdef SPORT_NORESPONSE
         (void)address;
+        (void)expectedValue;
         expect(UART::count == 0 && UART::transmitCalls == 0, "NORESPONSE enabled transmitter");
 #else
         std::array<std::byte, 8> data{};
@@ -140,8 +143,10 @@ namespace {
         expect(count == 8 && !escaped, "reply length or escaping");
         expect(data[0] == 0x10_B && data[1] == std::byte(address) && data[2] == 0x52_B,
                "recognition App-ID does not match address");
-        expect(data[3] == 0xd2_B && data[4] == 4_B && data[5] == 0_B && data[6] == 0_B,
-               "recognition value is not 1234");
+        for (uint8_t i = 0; i < 4; ++i) {
+            expect(data[3 + i] == std::byte(expectedValue >> (8 * i)),
+                   "recognition value is not the reset count");
+        }
         uint16_t checksum = 0;
         for (auto byte : data) {
             checksum += uint8_t(byte);
@@ -160,6 +165,7 @@ namespace {
                                                Callback<N>, AVR::NoPin, CommandID>;
         using PA = Sensor::ProtocollAdapter;
         using UART = Sensor::uart;
+        Provider<N>::resets.update(true, false);
         Sensor::init();
         poll<PA>(CommandID);
         finishPoll<Sensor>();
@@ -187,13 +193,41 @@ namespace {
 
             poll<PA>(ReplyID);
             finishPoll<Sensor>();
-            checkReply<UART>(address);
+            checkReply<UART>(address, 0);
+
+            Provider<N>::resets.count = 0x12347e7c;
+            Provider<N>::resets.inverse = ~uint32_t{0x12347e7c};
+            Provider<N>::resets.update(false, true);
+            poll<PA>(ReplyID);
+            finishPoll<Sensor>();
+            checkReply<UART>(address, 0x12347e7d);
+            Provider<N>::resets.update(true, false);
         }
         PA::id(CommandID);
         poll<PA>(CommandID);
         finishPoll<Sensor>();
         expect(UART::count == 0 && UART::transmitCalls == 0, "runtime ID change enabled command reply");
         PA::id(ReplyID);
+    }
+
+    void checkResetCounter() {
+        volatile AVR::detail::WatchDogResetCounter counter{123, 456};
+        counter.update(false, false);
+        expect(counter.count == 0, "uninitialized reset count");
+        counter.update(false, true);
+        counter.update(false, true);
+        expect(counter.count == 2, "watchdog resets not counted");
+        counter.update(false, false);
+        expect(counter.count == 2, "non-watchdog reset changed count");
+        counter.update(true, true);
+        expect(counter.count == 0, "power reset did not override watchdog flag");
+        counter.count = UINT32_MAX;
+        counter.inverse = 0;
+        counter.update(false, true);
+        expect(counter.count == UINT32_MAX, "reset counter overflow");
+        counter.inverse = 1;
+        counter.update(false, true);
+        expect(counter.count == 1, "invalid retained count accepted");
     }
 
     struct LegacyProvider {
@@ -223,6 +257,7 @@ int main() {
     UBRR0 = 103;
     UCSR0B = (1 << TXEN0);
     UCSR0C = (1 << UCSZ01) | (1 << UCSZ00);
+    checkResetCounter();
     checkSplit<1, SensorId::ID1, SensorId::ID2>();
     checkSplit<2, SensorId::ID2, SensorId::ID3>();
     checkLegacy();

@@ -41,6 +41,8 @@ namespace AVR {
         using Cpu = AVR::Series0::Cpu;
         using Clock = AVR::SeriesDa::Clock;
         using Rtc = AVR::Series0::Rtc;
+        using WatchDog = AVR::Series0::WatchDog;
+        using Reset = AVR::Series0::Reset;
         using Usart = AVR::SeriesDa::Usart;
         using PortRegister = AVR::Series0::PortRegister;
         using VPort = AVR::Series0::VPort;
