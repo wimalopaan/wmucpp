@@ -34,7 +34,9 @@ struct Telemetry {
             ++mCounter;
             break;
         case 1:
-            sendTemperature();
+            if (mTempValid) {
+                sendTemperature();
+            }
             ++mCounter;
             break;
         case 2:
@@ -43,8 +45,9 @@ struct Telemetry {
             break;
         }
     }
-    static inline void temperature(const int16_t t) {
+    static inline void temperature(const int16_t t, const bool valid = true) {
         mTemp = t;
+        mTempValid = valid;
     }
     static inline void voltage(const uint16_t v) {
         mVoltage = v;
@@ -82,6 +85,7 @@ struct Telemetry {
     static inline std::array<std::byte, Crsf::maxMessageSize> mMessage{};
     static inline uint8_t mId{0};
     static inline int16_t mTemp{0};
+    static inline bool mTempValid{};
     static inline uint16_t mVoltage{0};
     static inline uint16_t mAppId{6000};
     static inline uint16_t mSubType{0xa0};

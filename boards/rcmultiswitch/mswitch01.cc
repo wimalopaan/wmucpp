@@ -77,7 +77,8 @@
 #define DEBUG_BAUDRATE 115'200 // only availabe on MCU with more than one UART since S.Port is half-duplex
 
 // Defined: no replies on SPORT_SENSOR_PHY, so no recognition value is sent to EdgeTX.
-// Commented out: polls on SPORT_SENSOR_PHY receive the watchdog reset count with App-ID
+// Commented out: polls on SPORT_SENSOR_PHY receive 100 * watchdog resets + temperature
+// (whole degrees C, 99 = invalid or outside 0...98 C) with App-ID
 // 0x5200 + switch address, allowing EdgeTX to discover the MultiSwitch as a sensor.
 // In both cases, SPORT_PHY never replies and still accepts 0x31 write commands
 // with App-ID 0x5100 + switch address.
@@ -123,6 +124,8 @@
 #include <mcu/internals/sigrow.h>
 
 #include <external/solutions/tick.h>
+#include <external/hal/adccontroller.h>
+#include <external/hal/temperature.h>
 #include <external/sbus/sbus.h>
 #include <external/sbus/sport.h>
 #include <external/ibus/ibus2.h>
@@ -154,6 +157,14 @@ using reset = Reset<>;
 using clock = Clock<>;
 using sigrow = SigRow<>;
 using systemTimer = SystemTimer<Component::Rtc<0>, fRtc>;
+#if defined(__AVR_AVR128DA32__) or defined(__AVR_AVR128DA28__)
+using adc = Adc<Component::Adc<0>, Resolution<12>, Vref::V2_048>;
+using adcController = External::Hal::AdcController<adc, Meta::NList<0x42>>;
+#else
+using adc = Adc<Component::Adc<0>, Resolution<10>, Vref::V1_1>;
+using adcController = External::Hal::AdcController<adc, Meta::NList<0x1e>>;
+#endif
+using temperature = External::Hal::Temperature<adcController, systemTimer, 0>;
 #if defined(__AVR_AVR128DA32__) or defined(__AVR_AVR128DA28__)
 using usart0Position = Portmux::Position<Component::Usart<0>, Portmux::Default>;
 using usart1Position = Portmux::Position<Component::Usart<1>, Portmux::Default>;
@@ -408,7 +419,7 @@ namespace SPort {
                 return External::SPort2::ValueId(uint16_t(External::SPort2::ValueId::DIY2) + cb::address());
             }
             inline static uint32_t value() {
-                return reset::watchDogResets();
+                return temperature::sportValue(reset::watchDogResets());
             }
         };
         using sensor = External::SPort2::Sensor<SPORT_SENSOR_PHY, sensorUsart, systemTimer, Meta::List<Provider>, cb, AVR::NoPin, SPORT_PHY>;
@@ -565,13 +576,16 @@ int main() {
         // std::integral_constant<uint32_t, F_CPU>::_;
     });
     systemTimer::init();
+    temperature::init();
 
     devices::init();
     wdt::init<ccp>();
     while(true) {
         devices::periodic();
+        temperature::periodic();
         systemTimer::periodic([] static {
             devices::ratePeriodic();
+            temperature::ratePeriodic();
             wdt::reset();
         });
     }

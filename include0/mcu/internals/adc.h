@@ -232,22 +232,21 @@ namespace AVR {
         }
         
         inline static void channel(uint8_t ch) {
-            //            if (ch == 0x42) { // temperature
-            //                enable<false>();
-            //                *mcu_adc()->sampctl = std::byte{31};
-            //                mcu_adc()->ctrld.template set<cd_t::delay256>();           
-            //                set<Vref::V1_1>();
-            //                enable<true>();
-            //            }
-            //            else {
-            //                if (mcu_adc()->muxpos.value() == typename MCU::Adc::MuxPos_t{0x42}) {
-            //                    enable<false>();
-            //                    *mcu_adc()->sampctl = std::byte{0};
-            //                    mcu_adc()->ctrld.template set<cd_t::delay0>();           
-            //                    set<VRefType>();
-            //                    enable<true>();
-            //                }
-            //            }
+            if (ch == 0x42) {
+                enable<false>();
+                // At 32 MHz / 64, 31 sampling cycles exceed the required 28 us.
+                *mcu_adc()->sampctl = std::byte{31};
+                mcu_adc()->ctrld.template set<cd_t::delay256>();
+                set<Vref::V2_048, etl::DisbaleInterrupt<etl::RestoreState>>();
+                enable<true>();
+            }
+            else if (mcu_adc()->muxpos.value() == typename MCU::Adc::MuxPos_t{0x42}) {
+                enable<false>();
+                *mcu_adc()->sampctl = std::byte{0};
+                mcu_adc()->ctrld.template set<cd_t::delay0>();
+                set<VRefType, etl::DisbaleInterrupt<etl::RestoreState>>();
+                enable<true>();
+            }
             mcu_adc()->muxpos.template set(typename MCU::Adc::MuxPos_t{ch});
         }
         
@@ -443,6 +442,8 @@ namespace AVR {
         static void channel(uint8_t ch) {
             if (ch == 0x1e) { // temperature
                 enable<false>();
+                // Keep CLK_ADC above 50 kHz also with a 10 MHz CPU clock.
+                mcu_adc()->ctrlc.template set<cc_t::samcap | cc_t::div128 | cc_t::ref_internal>();
                 *mcu_adc()->sampctl = std::byte{31};
                 mcu_adc()->ctrld.template set<cd_t::delay256>();           
                 set<Vref::V1_1>();
@@ -451,6 +452,7 @@ namespace AVR {
             else {
                 if (mcu_adc()->muxpos.value() == typename MCU::Adc::MuxPos_t{0x1e}) {
                     enable<false>();
+                    mcu_adc()->ctrlc.template set<cc_t::samcap | cc_t::div256 | cc_t::ref_internal>();
                     *mcu_adc()->sampctl = std::byte{0};
                     mcu_adc()->ctrld.template set<cd_t::delay0>();           
                     set<VRefType>();

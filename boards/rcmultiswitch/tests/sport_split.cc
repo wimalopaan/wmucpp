@@ -4,6 +4,16 @@
 #include <etl/meta.h>
 #include <external/sbus/sport.h>
 #include <mcu/internals/reset.h>
+#include <external/hal/temperature.h>
+
+namespace AVR {
+    template<>
+    struct SigRow<DefaultMcuType> {
+        static int32_t temperatureCelsius(const uint16_t raw) {
+            return detail::temperatureCelsiusTiny(raw, 0, 128);
+        }
+    };
+}
 
 #define DEFAULT_ADDRESS 0
 #define SPORT_APP 0x51
@@ -75,10 +85,14 @@ namespace {
     template<uint8_t N>
     struct Provider {
         static inline volatile AVR::detail::WatchDogResetCounter resets{};
+        static inline int16_t celsius{23};
+        static inline bool valid{};
         static auto valueId() {
             return External::SPort2::ValueId(0x5200 + Callback<N>::address());
         }
-        static uint32_t value() { return resets.count; }
+        static uint32_t value() {
+            return External::Hal::temperatureSensorValue(resets.count, celsius, valid);
+        }
     };
 
     template<typename PA>
@@ -166,6 +180,7 @@ namespace {
         using PA = Sensor::ProtocollAdapter;
         using UART = Sensor::uart;
         Provider<N>::resets.update(true, false);
+        Provider<N>::valid = false;
         Sensor::init();
         poll<PA>(CommandID);
         finishPoll<Sensor>();
@@ -193,15 +208,21 @@ namespace {
 
             poll<PA>(ReplyID);
             finishPoll<Sensor>();
-            checkReply<UART>(address, 0);
+            checkReply<UART>(address, 99);
 
-            Provider<N>::resets.count = 0x12347e7c;
-            Provider<N>::resets.inverse = ~uint32_t{0x12347e7c};
-            Provider<N>::resets.update(false, true);
+            Provider<N>::valid = true;
+            Provider<N>::celsius = 23;
             poll<PA>(ReplyID);
             finishPoll<Sensor>();
-            checkReply<UART>(address, 0x12347e7d);
+            checkReply<UART>(address, 23);
+
+            Provider<N>::resets.update(false, true);
+            Provider<N>::celsius = 25;
+            poll<PA>(ReplyID);
+            finishPoll<Sensor>();
+            checkReply<UART>(address, 125);
             Provider<N>::resets.update(true, false);
+            Provider<N>::valid = false;
         }
         PA::id(CommandID);
         poll<PA>(CommandID);
@@ -228,6 +249,73 @@ namespace {
         counter.inverse = 1;
         counter.update(false, true);
         expect(counter.count == 1, "invalid retained count accepted");
+    }
+
+    struct TemperatureAdc {
+        struct reso_type { static constexpr uint8_t bits = 10; };
+        static void nsamples(uint8_t) {}
+    };
+
+    struct TemperatureAdcController {
+        using mcu_adc_type = TemperatureAdc;
+        using index_type = etl::uint_ranged_circular<uint8_t, 0, 1>;
+        static constexpr uint8_t NumberOfChannels = 2;
+        static inline index_type channel{0};
+        static inline uint16_t raw{592};
+        static void init() {}
+        template<typename F>
+        static void periodic(F f) { f(channel); }
+        static uint16_t value(index_type) { return raw; }
+    };
+
+    void checkTemperature() {
+        using External::Hal::temperatureSensorValue;
+        using AVR::detail::temperatureCelsiusTiny;
+        using AVR::detail::temperatureCelsiusDx;
+        expect(temperatureCelsiusTiny(592, 0, 128) == 23, "tiny temperature calibration");
+        expect(temperatureCelsiusTiny(591, -1, 128) == 23, "tiny signed calibration offset");
+        expect(temperatureCelsiusTiny(593, 0, 128) == 24, "tiny temperature rounding");
+        expect(temperatureCelsiusTiny(500, 0, 128) == -23, "tiny negative temperature");
+        expect(temperatureCelsiusDx(316, 1500, 1024) == 23, "DA temperature calibration");
+        expect(temperatureCelsiusDx(314, 1500, 1024) == 24, "DA temperature rounding");
+        expect(temperatureCelsiusDx(500, 1500, 1024) == -23, "DA negative temperature");
+        expect(temperatureCelsiusDx(0, 65535, 65535) == 1048271, "DA calibration multiplication overflow");
+
+        expect(temperatureSensorValue(0, 23, true) == 23, "temperature without resets");
+        expect(temperatureSensorValue(12, 23, true) == 1223, "decimal reset and temperature packing");
+        expect(temperatureSensorValue(1, 0, true) == 100, "zero temperature packing");
+        expect(temperatureSensorValue(1, 98, true) == 198, "upper valid temperature");
+        expect(temperatureSensorValue(1, 99, true) == 199, "out of range temperature marker");
+        expect(temperatureSensorValue(1, -1, true) == 199, "negative temperature marker");
+        expect(temperatureSensorValue(1, 23, false) == 199, "invalid temperature marker");
+        expect(temperatureSensorValue(UINT32_MAX, 23, true) == 2147483523,
+               "packed reset count overflow");
+
+        using Temperature = External::Hal::Temperature<TemperatureAdcController, Timer, 1>;
+        auto second = []{
+            for (uint16_t i = 0; i < 1000; ++i) {
+                Temperature::ratePeriodic();
+            }
+        };
+        Temperature::init();
+        expect(Temperature::sportValue(0) == 99, "unmeasured temperature not marked invalid");
+        Temperature::periodic();
+        second();
+        expect(!Temperature::valid(), "battery sample used as temperature");
+        TemperatureAdcController::channel = TemperatureAdcController::index_type{1};
+        Temperature::periodic();
+        expect(!Temperature::valid(), "temperature published before update interval");
+        second();
+        expect(Temperature::valid() && Temperature::value() == 23,
+               "calibrated temperature not published");
+        second();
+        expect(!Temperature::valid() && Temperature::sportValue(1) == 199,
+               "missing ADC sample not marked invalid");
+        TemperatureAdcController::raw = 500;
+        Temperature::periodic();
+        second();
+        expect(Temperature::valid() && Temperature::value() == -23 && Temperature::sportValue(0) == 99,
+               "negative Celsius value not preserved");
     }
 
     struct LegacyProvider {
@@ -258,6 +346,7 @@ int main() {
     UCSR0B = (1 << TXEN0);
     UCSR0C = (1 << UCSZ01) | (1 << UCSZ00);
     checkResetCounter();
+    checkTemperature();
     checkSplit<1, SensorId::ID1, SensorId::ID2>();
     checkSplit<2, SensorId::ID2, SensorId::ID3>();
     checkLegacy();

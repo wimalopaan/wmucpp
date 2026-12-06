@@ -25,6 +25,7 @@ namespace Gfsm {
         using systemTimer = devs::systemTimer;
         using terminal = devs::terminal;
         using adc = devs::adcController;
+        using temperature = devs::temperature;
         using adc_i_t = adc::index_type;
         using protocoll_adapter = devs::protocoll_adapter;
         using blinker = devs::blinker;
@@ -84,7 +85,7 @@ namespace Gfsm {
                 });
                 mStateTicks.on(telemetryTicks, []{
                     telemetry::voltage(adc::value(adc_i_t{0}));
-                    telemetry::temperature(adc::value(adc_i_t{1}) / 10);
+                    telemetry::temperature(temperature::value(), temperature::valid());
                     const uint8_t s = (in0::isActive() ? 0b0000'0001 : 0b0000'0000);
                     telemetry::status(s);
                 });

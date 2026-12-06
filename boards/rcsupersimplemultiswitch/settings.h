@@ -45,7 +45,8 @@
 #define DEBUG_BAUDRATE 115'200 // only availabe on MCU with more than one UART since S.Port is half-duplex
 
 // Defined: no replies on SPORT_SENSOR_PHY, so no recognition value is sent to EdgeTX.
-// Commented out: polls on SPORT_SENSOR_PHY receive the watchdog reset count with App-ID
+// Commented out: polls on SPORT_SENSOR_PHY receive 100 * watchdog resets + temperature
+// (whole degrees C, 99 = invalid or outside 0...98 C) with App-ID
 // 0x5200 + switch address, allowing EdgeTX to discover the MultiSwitch as a sensor.
 // In both cases, SPORT_PHY never replies and still accepts 0x31 write commands
 // with App-ID 0x5100 + switch address.

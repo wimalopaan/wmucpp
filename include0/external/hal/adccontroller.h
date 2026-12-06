@@ -126,6 +126,8 @@ namespace External {
                     (Pin::template pullup<pullup>(), ...);
                 }(pin_list{});
                 MCUAdc::init();
+                mState = State::Start;
+                mActualChannel = index_type{0};
                 MCUAdc::channel(channels[0]);
             }
             
@@ -136,22 +138,27 @@ namespace External {
             }
             
             inline static void periodic() {
-                static State state = State::Start;
-                switch(state) {
+                periodic([](const index_type){});
+            }
+
+            template<typename F>
+            inline static void periodic(const F& onConversionComplete) {
+                switch(mState) {
                 case State::Start:
                     MCUAdc::startConversion();
-                    state = State::Converting;
+                    mState = State::Converting;
                     break;
                 case State::Converting:
                     MCUAdc::whenConversionReady([&]{
-                        state = State::ConversionComplete;
+                        mState = State::ConversionComplete;
                     });
                     break;
                 case State::ConversionComplete:
                     values[mActualChannel] = MCUAdc::value();
+                    onConversionComplete(mActualChannel);
                     ++mActualChannel;
                     MCUAdc::channel(channels[mActualChannel]);
-                    state = State::Start;
+                    mState = State::Start;
                     break;
                 }
             }
@@ -165,6 +172,7 @@ namespace External {
             }
             
         private:
+            inline static State mState = State::Start;
             inline static value_type values[NumberOfChannels]{};
             inline static index_type mActualChannel{};
         };

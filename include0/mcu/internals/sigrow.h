@@ -25,6 +25,18 @@
 #include "../common/concepts.h"
 
 namespace AVR {
+    namespace detail {
+        constexpr int32_t temperatureCelsiusTiny(const uint16_t raw, const int8_t offset, const uint8_t gain) {
+            const int32_t kelvin = ((int32_t{raw} - offset) * gain + 0x80) >> 8;
+            return kelvin - 273;
+        }
+
+        constexpr int32_t temperatureCelsiusDx(const uint16_t raw, const uint16_t offset, const uint16_t gain) {
+            const int64_t kelvin = ((int64_t{offset} - raw) * gain + 0x0800) >> 12;
+            return static_cast<int32_t>(kelvin - 273);
+        }
+    }
+
     template<typename MCU = DefaultMcuType>
     struct SigRow;
 
@@ -45,6 +57,10 @@ namespace AVR {
         }
         static inline uint16_t tgain() {
             return *mcu_sigrow()->tempSense0;
+        }
+
+        static inline int32_t temperatureCelsius(const etl::uint_ranged<uint16_t, 0, 4095>& v) {
+            return detail::temperatureCelsiusDx(v.toInt(), toffset(), tgain());
         }
         
         static inline constexpr External::Units::celsius<uint16_t, std::ratio<1,1>> adcValueToTemperature(const etl::uint_ranged<uint16_t, 0, 4095>& v) {
@@ -93,6 +109,12 @@ namespace AVR {
     template<AVR::Concepts::At01Series MCU>
     struct SigRow<MCU> {
         static inline constexpr auto mcu_sigrow = getBaseAddr<typename MCU::SigRow>;
+
+        static inline int32_t temperatureCelsius(const etl::uint_ranged<uint16_t, 0, 1023>& v) {
+            const int8_t offset = static_cast<int8_t>(*mcu_sigrow()->tempSense1);
+            const uint8_t gain = static_cast<uint8_t>(*mcu_sigrow()->tempSense0);
+            return detail::temperatureCelsiusTiny(v.toInt(), offset, gain);
+        }
         
         static inline constexpr External::Units::celsius<uint16_t, std::ratio<1,1>> adcValueToTemperature(const etl::uint_ranged<uint16_t, 0, 1023>& v) {
             int8_t offset = (int8_t)*mcu_sigrow()->tempSense1;

@@ -32,6 +32,7 @@
 #include <external/sbus/sport.h>
 #include <external/ibus/ibus2.h>
 #include <external/hal/adccontroller.h>
+#include <external/hal/temperature.h>
 
 #include <etl/output.h>
 #include <etl/meta.h>
@@ -100,6 +101,7 @@ struct Devices<SSMSW01, Config> {
 
     using adc = AVR::Adc<AVR::Component::Adc<0>, AVR::Resolution<12>, AVR::Vref::V2_048>;
     using adcController = External::Hal::AdcController<adc, Meta::NList<17, 0x42>>; // 0x42 = temp
+    using temperature = External::Hal::Temperature<adcController, systemTimer, 1>;
 
     using adr0Pin = Pin<Port<C>, 2>;
     using adr0    = ActiveLow<adr0Pin, Input>;
@@ -126,6 +128,7 @@ struct Devices<SSMSW01, Config> {
 
     struct InputConfig {
         using reset = Devices::reset;
+        using temperature = Devices::temperature;
         using systemTimer = Devices::systemTimer;
         using uartPosition = Devices::usart1Position;
         using ledGroups = Meta::List<Devices::leds, Devices::leds2>;
@@ -138,7 +141,7 @@ struct Devices<SSMSW01, Config> {
     using terminal = input::terminal;
 
     using components = StandardComponents<clock, systemTimer, portmux, leds, leds2,
-                        in0, blinker, adcController, adr0, adr1, input, serial, terminalDevice>;
+                        in0, blinker, temperature, adr0, adr1, input, serial, terminalDevice>;
 
     static inline void init() {
         tp::dir<Output>();
