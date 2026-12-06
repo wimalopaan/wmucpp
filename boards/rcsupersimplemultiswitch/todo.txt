@@ -9,13 +9,6 @@ the receiver, or the CRSF-switch/router has to be used.
 todo:
 ======
 * swap rx/tx (allow for standard cable on 3 pins): set usart to half-duplex for sbus/ibus
-* blinkpattern
-** 1x no serial packages at all
-** 2x normal (command received)
-** 3x only linkstat or rc-channels
-* scaling of adc
-** temp (fix also sample time of adc)
-** voltage
 
 done:
 =====
@@ -24,9 +17,10 @@ done:
 * modify crsf-address according to address-pins
 * sending of status bits
 ** passthru frames
-
 * gfsm structure
 ** with telemetry
 ** no telemetry
-
-
+* scaling of adc
+** temp (fix also sample time of adc)
+** voltage
+* blinkpattern
