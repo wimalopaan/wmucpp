@@ -20,6 +20,40 @@
 
 namespace Gfsm {
     template<typename Devices>
+    struct StatusLed {
+        using blinker = Devices::blinker;
+
+        static inline void init() {
+            mWatchdog = Devices::reset::watchDogResets() > 0;
+            mHadReception = false;
+            if (mWatchdog) {
+                blinker::blink(typename blinker::count_type{5});
+            }
+            else {
+                blinker::steady();
+            }
+        }
+        static inline void waiting() {
+            blink(1);
+        }
+        static inline void connected() {
+            mHadReception = true;
+            blink(2);
+        }
+        static inline void disconnected() {
+            blink(mHadReception ? 3 : 1);
+        }
+    private:
+        static inline void blink(const uint8_t count) {
+            if (!mWatchdog) {
+                blinker::blink(typename blinker::count_type{count});
+            }
+        }
+        static inline bool mWatchdog{};
+        static inline bool mHadReception{};
+    };
+
+    template<typename Devices>
     struct WithTelemetry {
         using devs = Devices;
         using systemTimer = devs::systemTimer;
@@ -28,7 +62,7 @@ namespace Gfsm {
         using temperature = devs::temperature;
         using adc_i_t = adc::index_type;
         using protocoll_adapter = devs::protocoll_adapter;
-        using blinker = devs::blinker;
+        using statusLed = StatusLed<devs>;
         using adr0 = devs::adr0;
         using adr1 = devs::adr1;
         using telemetry = devs::input::telemetry;
@@ -41,6 +75,7 @@ namespace Gfsm {
 
         static inline void init() {
             devs::init();
+            statusLed::init();
         }
         static inline void periodic() {
             devs::periodic();
@@ -103,7 +138,7 @@ namespace Gfsm {
                     break;
                 case State::Init:
                     etl::outl<terminal>("Init"_pgm);
-                    blinker::steady();
+                    statusLed::waiting();
                 {
                     const uint8_t a0 = adr0::isActive();
                     const uint8_t a1 = adr1::isActive();
@@ -115,11 +150,11 @@ namespace Gfsm {
                     break;
                 case State::Connected:
                     etl::outl<terminal>("Connected"_pgm);
-                    blinker::blink(typename blinker::count_type{2});
+                    statusLed::connected();
                     break;
                 case State::NotConnected:
                     etl::outl<terminal>("NotConnected"_pgm);
-                    blinker::blink(typename blinker::count_type{1});
+                    statusLed::disconnected();
                     break;
                 }
             }
@@ -142,7 +177,7 @@ namespace Gfsm {
         using systemTimer = devs::systemTimer;
         using terminal = devs::terminal;
         using protocoll_adapter = devs::protocoll_adapter;
-        using blinker = devs::blinker;
+        using statusLed = StatusLed<devs>;
         using adr0 = devs::adr0;
         using adr1 = devs::adr1;
         using decoder = devs::input::commandDecoder;
@@ -152,6 +187,7 @@ namespace Gfsm {
 
         static inline void init() {
             devs::init();
+            statusLed::init();
         }
         static inline void periodic() {
             devs::periodic();
@@ -203,7 +239,7 @@ namespace Gfsm {
                     break;
                 case State::Init:
                     etl::outl<terminal>("Init"_pgm);
-                    blinker::steady();
+                    statusLed::waiting();
                 {
                     const uint8_t a0 = adr0::isActive();
                     const uint8_t a1 = adr1::isActive();
@@ -214,11 +250,11 @@ namespace Gfsm {
                     break;
                 case State::Connected:
                     etl::outl<terminal>("Connected"_pgm);
-                    blinker::blink(typename blinker::count_type{2});
+                    statusLed::connected();
                     break;
                 case State::NotConnected:
                     etl::outl<terminal>("NotConnected"_pgm);
-                    blinker::blink(typename blinker::count_type{1});
+                    statusLed::disconnected();
                     break;
                 }
             }

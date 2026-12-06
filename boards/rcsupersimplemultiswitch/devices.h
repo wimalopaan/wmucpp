@@ -97,7 +97,7 @@ struct Devices<SSMSW01, Config> {
     using in0Pin  = Pin<Port<F>, 6>;
     using in0     = ActiveLow<in0Pin, Input>;
     using aVBatt  = Pin<Port<F>, 1>;
-    using blinker = External::Blinker2<led, systemTimer, 100_ms, 2000_ms>;
+    using blinker = External::Blinker2<led, systemTimer, 100_ms, 3000_ms>;
 
     using adc = AVR::Adc<AVR::Component::Adc<0>, AVR::Resolution<12>, AVR::Vref::V2_048>;
     using adcController = External::Hal::AdcController<adc, Meta::NList<17, 0x42>>; // 0x42 = temp

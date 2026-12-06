@@ -5,6 +5,7 @@
 #include <external/sbus/sport.h>
 #include <mcu/internals/reset.h>
 #include <external/hal/temperature.h>
+#include <etl/event.h>
 
 namespace AVR {
     template<>
@@ -18,6 +19,8 @@ namespace AVR {
 #define DEFAULT_ADDRESS 0
 #define SPORT_APP 0x51
 #include "../../rcsupersimplemultiswitch/sport_cb.h"
+using namespace std::literals::chrono;
+#include "../../rcsupersimplemultiswitch/gfsm.h"
 
 namespace {
     using namespace std::literals::chrono;
@@ -318,6 +321,49 @@ namespace {
                "negative Celsius value not preserved");
     }
 
+    template<bool Watchdog>
+    struct StatusDevices {
+        struct reset {
+            static uint32_t watchDogResets() { return Watchdog ? 1 : 0; }
+        };
+        struct blinker {
+            using count_type = etl::uint_ranged<uint8_t, 1, 15>;
+            static inline uint8_t pattern{};
+            static inline uint8_t calls{};
+            static void steady() { pattern = 0; }
+            static void blink(count_type count) {
+                pattern = count.toInt();
+                ++calls;
+            }
+        };
+    };
+
+    void checkStatusLed() {
+        using Normal = Gfsm::StatusLed<StatusDevices<false>>;
+        using NormalBlinker = StatusDevices<false>::blinker;
+        Normal::init();
+        expect(NormalBlinker::pattern == 0, "startup LED not steady");
+        Normal::waiting();
+        expect(NormalBlinker::pattern == 1, "waiting LED pattern");
+        Normal::disconnected();
+        expect(NormalBlinker::pattern == 1, "first reception absence indicated as loss");
+        Normal::connected();
+        expect(NormalBlinker::pattern == 2, "connected LED pattern");
+        Normal::disconnected();
+        expect(NormalBlinker::pattern == 3, "reception loss LED pattern");
+        Normal::connected();
+        expect(NormalBlinker::pattern == 2, "reconnected LED pattern");
+
+        using Watchdog = Gfsm::StatusLed<StatusDevices<true>>;
+        using WatchdogBlinker = StatusDevices<true>::blinker;
+        Watchdog::init();
+        Watchdog::waiting();
+        Watchdog::connected();
+        Watchdog::disconnected();
+        expect(WatchdogBlinker::pattern == 5 && WatchdogBlinker::calls == 1,
+               "watchdog LED pattern overwritten or restarted");
+    }
+
     struct LegacyProvider {
         static inline constexpr auto valueId = External::SPort::ValueId::DIY;
         static uint32_t value() { return 1234; }
@@ -347,6 +393,7 @@ int main() {
     UCSR0C = (1 << UCSZ01) | (1 << UCSZ00);
     checkResetCounter();
     checkTemperature();
+    checkStatusLed();
     checkSplit<1, SensorId::ID1, SensorId::ID2>();
     checkSplit<2, SensorId::ID2, SensorId::ID3>();
     checkLegacy();
