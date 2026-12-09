@@ -18,8 +18,13 @@
 
 #pragma once
 
+#include <array>
+#include <cstdint>
+#include <type_traits>
+#include <utility>
+
 #include "output.h"
-#include "iservo.h"
+#include "output_dispatch.h"
 #include "schottel_mapping.h"
 
 template<typename Devs>
@@ -44,56 +49,65 @@ struct ServoOutputs {
     template<uint8_t N>
     static inline void offset(const uint16_t o) {
         static_assert(N <= 1);
-        if (servos[N]) {
-            servos[N]->offset(o);
-        }
+        visit(N, [o]<typename S> {
+            if constexpr(requires { S::offset(o); }) {
+                S::offset(o);
+            }
+        });
     }
     template<uint8_t N>
     static inline void speed(const uint16_t s) {
         static_assert(N <= 1);
-        if (servos[N]) {
-            servos[N]->speed(s);
-        }
+        visit(N, [s]<typename S> {
+            if constexpr(requires { S::speed(s); }) {
+                S::speed(s);
+            }
+        });
     }
     template<uint8_t N>
     static inline void torque(const uint16_t t) {
         static_assert(N <= 1);
-        if (servos[N]) {
-            servos[N]->torque(t);
-        }
+        visit(N, [t]<typename S> {
+            if constexpr(requires { S::torque(t); }) {
+                S::torque(t);
+            }
+        });
     }
     template<uint8_t N>
     static inline void gear(const uint16_t s) {
         static_assert(N <= 1);
-        if (servos[N]) {
-            servos[N]->gear(s);
-        }
+        visit(N, [s]<typename S> {
+            if constexpr(requires { S::gear(s); }) {
+                S::gear(s);
+            }
+        });
     }
     static inline void update() {
-        for(const auto& s : servos) {
-            if (s) {
-                s->update();
-            }
+        for(uint8_t n = 0; n < servoCount; ++n) {
+            visit(n, []<typename S> {
+                if constexpr(requires { S::update(); }) {
+                    S::update();
+                }
+            });
         }
     }
 #ifdef WAVESHARE_V4
     static inline void updateSchottel(const auto& mapping, const auto& modes, const std::array<uint16_t, 2>& angles) {
-        for (uint8_t port = 0; port < servos.size(); ++port) {
-            if (!servos[port]) {
-                continue;
-            }
-            if (modes[port] == 2) {
-                const auto targets = SchottelMapping::targets(mapping, port, angles);
-                if (port == 0) {
-                    servo1_ws::setCircularTargets(targets);
+        for (uint8_t port = 0; port < servoCount; ++port) {
+            visit(port, [&]<typename S> {
+                if (modes[port] == 2) {
+                    const auto targets = SchottelMapping::targets(mapping, port, angles);
+                    if (port == 0) {
+                        servo1_ws::setCircularTargets(targets);
+                    }
+                    else {
+                        servo2_ws::setCircularTargets(targets);
+                    }
                 }
-                else {
-                    servo2_ws::setCircularTargets(targets);
+                else if constexpr(requires { S::update(); }) {
+                    S::update();
                 }
-            }
-            else {
-                servos[port]->update();
-            }
+            });
         }
     }
     static inline int8_t schottelTurns(const uint8_t schottel, const auto& mapping, const auto& modes) {
@@ -126,111 +140,114 @@ struct ServoOutputs {
     }
 #endif
     static inline int8_t turns(const uint8_t n) {
-        if ((n < servos.size()) && servos[n]) {
-            return servos[n]->turns();
-        }
-        return 0;
+        return visit<int8_t>(n, []<typename S> {
+            if constexpr(requires { S::turns(); }) {
+                return S::turns();
+            }
+            else {
+                return int8_t{0};
+            }
+        });
     }
     static inline uint16_t actualPos(const uint8_t n) {
-        if ((n < servos.size()) && servos[n]) {
-            return servos[n]->actualPos();
-        }
-        return 0;
+        return visit<uint16_t>(n, []<typename S> {
+            if constexpr(requires { S::actualPos(); }) {
+                return S::actualPos();
+            }
+            else {
+                return uint16_t{0};
+            }
+        });
     }
     static inline std::pair<uint8_t, uint8_t> fwVersion(const uint8_t n) {
-        if ((n < servos.size()) && servos[n]) {
-            return servos[n]->fwVersion();
-        }
-        return {};
+        return visit<std::pair<uint8_t, uint8_t>>(n, []<typename S> {
+            if constexpr(requires { S::fwVersion(); }) {
+                return S::fwVersion();
+            }
+            else {
+                return std::pair<uint8_t, uint8_t>{};
+            }
+        });
     }
     static inline std::pair<uint8_t, uint8_t> hwVersion(const uint8_t n) {
-        if ((n < servos.size()) && servos[n]) {
-            return servos[n]->hwVersion();
-        }
-        return {};
+        return visit<std::pair<uint8_t, uint8_t>>(n, []<typename S> {
+            if constexpr(requires { S::hwVersion(); }) {
+                return S::hwVersion();
+            }
+            else {
+                return std::pair<uint8_t, uint8_t>{};
+            }
+        });
     }
     static inline void set(const uint8_t n, const uint16_t v) {
-        if ((n < servos.size()) && servos[n]) {
-            servos[n]->set(v);
-        }
+        visit(n, [v]<typename S> {
+            if constexpr(requires { S::set(v); }) {
+                S::set(v);
+            }
+        });
     }
     static inline void setChannel(const uint8_t n, const uint8_t ch, const uint16_t v) {
-        if ((n < servos.size()) && servos[n]) {
-            servos[n]->setChannel(ch, v);
-        }
+        visit(n, [ch, v]<typename S> {
+            if constexpr(requires { S::set(ch, v); }) {
+                S::set(ch, v);
+            }
+        });
     }
     template<uint8_t N>
     static inline void servo(const uint8_t s) {
         IO::outl<debug>("# servo", N, ": ", s);
         static_assert(N <= 1);
-        using srv_ws_t = std::conditional_t<(N == 0), Servo<servo1_ws>, Servo<servo2_ws>>;
-        using srv_ft_t = std::conditional_t<(N == 0), Servo<servo1_ft>, Servo<servo2_ft>>;
-        using srv_pwm = std::conditional_t<(N == 0), Servo<srv1_pwm>, Servo<srv2_pwm>>;
-        using srv_para_t = std::conditional_t<(N == 0), Servo<srv1_para>, Servo<srv2_para>>;
-        using srv_sport = std::conditional_t<(N == 0), Servo<servo1_sport>, Servo<servo2_sport>>;
-        using srv_mpx_t = std::conditional_t<(N == 0), Servo<servo1_mpx>, Servo<servo2_mpx>>;
-        using srv_ws2812b_t = std::conditional_t<(N == 0), Servo<ws2812b_1>, Servo<ws2812b_2>>;
-
-        static_assert(sizeof(srv_ft_t) == sizeof(srv_ws_t));
-        static_assert(sizeof(srv_ft_t) == sizeof(srv_mpx_t));
-
-        switch(s) {
-        case 0: // analog FB
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_ft_t>();
-            break;
-        case 1: // PWM feedback
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_para_t>();
-            break;
-        case 2: // serial
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_ws_t>();
-            break;
-        case 3: // pwm
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_pwm>();
-            break;
-        case 4: // S.port
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_sport>();
-            break;
-        case 5: // cppm-mpx
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_mpx_t>();
-            break;
-        case 6: // ws2812
-            servos[N] = nullptr;
-            servos[N] = std::make_unique<srv_ws2812b_t>();
-            break;
-        case 7: // none
-            servos[N] = nullptr;
-            break;
-        default:
-            break;
+        if (s > none) {
+            return;
         }
+        Output::dispatch<ServoTypes<N>>(active[N], []<typename S> { S::reset(); });
+        active[N] = none;
+        Output::dispatch<ServoTypes<N>>(s, []<typename S> { S::init(); });
+        active[N] = s;
     }
     static inline void zero() {
-        for(const auto& s : servos) {
-            if (s) {
-                s->zero();
-            }
+        for(uint8_t n = 0; n < servoCount; ++n) {
+            visit(n, []<typename S> {
+                if constexpr(requires { S::zero(); }) {
+                    S::zero();
+                }
+            });
         }
     }
     static inline void periodic() {
-        for(const auto& s : servos) {
-            if (s) {
-                s->periodic();
-            }
+        for(uint8_t n = 0; n < servoCount; ++n) {
+            visit(n, []<typename S> {
+                if constexpr(requires { S::periodic(); }) {
+                    S::periodic();
+                }
+            });
         }
     }
     static inline void ratePeriodic() {
-        for(const auto& s : servos) {
-            if (s) {
-                s->ratePeriodic();
-            }
+        for(uint8_t n = 0; n < servoCount; ++n) {
+            visit(n, []<typename S> {
+                if constexpr(requires { S::ratePeriodic(); }) {
+                    S::ratePeriodic();
+                }
+            });
         }
     }
     private:
-    static inline std::array<std::unique_ptr<IServo>, 2> servos{};
+    template<uint8_t N>
+    using ServoTypes = std::conditional_t<N == 0,
+        Meta::List<servo1_ft, srv1_para, servo1_ws, srv1_pwm,
+                   servo1_sport, servo1_mpx, ws2812b_1>,
+        Meta::List<servo2_ft, srv2_para, servo2_ws, srv2_pwm,
+                   servo2_sport, servo2_mpx, ws2812b_2>>;
+
+    using PortTypes = Meta::List<ServoTypes<0>, ServoTypes<1>>;
+
+    template<typename R = void>
+    static inline R visit(const uint8_t n, const auto& f) {
+        return Output::visit<PortTypes, R>(n, active, f);
+    }
+
+    static constexpr uint8_t servoCount = 2;
+    static constexpr uint8_t none = 7;
+    static inline std::array<uint8_t, servoCount> active{none, none};
 };

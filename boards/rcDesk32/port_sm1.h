@@ -18,8 +18,9 @@
 
 #pragma once
 
-#include <memory>
-#include "port_iface.h"
+#include <cstdint>
+
+#include "output.h"
 
 template<typename Devs>
 struct Smes1 {
@@ -28,30 +29,30 @@ struct Smes1 {
 
     static inline void set(const uint8_t a) {
         IO::outl<debug>("# Smes1 ", a);
-        switch(a) {
-        case 0: // SM
-        {
-            mSm = nullptr;
-            mSm = std::make_unique<Sm<sm1>>();
+        if (active) {
+            sm1::reset();
         }
-            break;
-        default:
-            mSm = nullptr;
-            break;
-
+        active = false;
+        if (a == 0) {
+            sm1::init();
+            active = true;
         }
     }
     static inline void periodic() {
-        if (mSm) {
-            mSm->periodic();
+        if constexpr(requires { sm1::periodic(); }) {
+            if (active) {
+                sm1::periodic();
+            }
         }
     }
     static inline void ratePeriodic() {
-        if (mSm) {
-            mSm->ratePeriodic();
+        if constexpr(requires { sm1::ratePeriodic(); }) {
+            if (active) {
+                sm1::ratePeriodic();
+            }
         }
     }
     private:
-    static inline std::unique_ptr<ISm> mSm{};
+    static inline bool active = false;
 
 };

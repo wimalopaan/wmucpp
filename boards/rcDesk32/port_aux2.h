@@ -18,9 +18,10 @@
 
 #pragma once
 
-#include <memory>
+#include <cstdint>
 
-#include "port_iface.h"
+#include "output.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct Auxes2 {
@@ -30,43 +31,35 @@ struct Auxes2 {
 
     static inline void set(const uint8_t a) {
         IO::outl<debug>("# Auxes2 ", a);
-        switch(a) {
-        case 0: // sbus
-        {
-            mAux = nullptr;
-            mAux = std::make_unique<Aux<sbus2>>();
-        }
-            break;
-        case 1: // inv sbus
-        {
-            mAux = nullptr;
-            mAux = std::make_unique<Aux<sbus2>>();
+        visit([]<typename A> { A::reset(); });
+        active = none;
+        Output::dispatch<AuxTypes>(a, []<typename A> { A::init(); });
+        if (a == 1) {
             sbus2::invert(false);
         }
-            break;
-        case 2: // hwext
-        {
-            mAux = nullptr;
-            mAux = std::make_unique<Aux<hwext2>>();
-        }
-            break;
-        default:
-            mAux = nullptr;
-            break;
-
-        }
+        active = a < none ? a : none;
     }
     static inline void periodic() {
-        if (mAux) {
-            mAux->periodic();
-        }
+        visit([]<typename A> {
+            if constexpr(requires { A::periodic(); }) {
+                A::periodic();
+            }
+        });
     }
     static inline void ratePeriodic() {
-        if (mAux) {
-            mAux->ratePeriodic();
-        }
+        visit([]<typename A> {
+            if constexpr(requires { A::ratePeriodic(); }) {
+                A::ratePeriodic();
+            }
+        });
     }
     private:
-    static inline std::unique_ptr<IAux> mAux{};
+    using AuxTypes = Meta::List<sbus2, sbus2, hwext2>;
 
+    static inline void visit(const auto& f) {
+        Output::dispatch<AuxTypes>(active, f);
+    }
+
+    static constexpr uint8_t none = 3;
+    static inline uint8_t active = none;
 };

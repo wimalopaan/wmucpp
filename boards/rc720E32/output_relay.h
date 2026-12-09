@@ -18,8 +18,12 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 #include "output.h"
-#include "iservo.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct Relays {
@@ -34,134 +38,89 @@ struct Relays {
     using sumdv3_in = devs::sumdv3_in;
     using sumdv3_out = devs::sumdv3_out;
 
-    // std::integral_constant<uint8_t, sizeof(Relay<sbus>)>::_;
-    static_assert(sizeof(Relay<sbus>) == sizeof(Relay<relay>));
-    static_assert(sizeof(Relay<sbus>) == sizeof(Relay<pulse_in>));
-    static_assert(sizeof(Relay<sbus>) == sizeof(Relay<ibus_in>));
-    static_assert(sizeof(Relay<sbus>) == sizeof(Relay<sbus_in>));
-    static_assert(sizeof(Relay<sbus>) == sizeof(Relay<sumdv3_in>));
-
     static inline void set(const uint8_t r) {
         IO::outl<debug>("# relay ", r);
-        switch(r) {
-        case 0: //sbus
-        {
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sbus>>();
-            Relay<sbus>* const rptr = static_cast<Relay<sbus>*>(mRelay.get());
-            rptr->activateSBus2(false);
-        }
-            break;
-        case 1: // crsf
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<relay>>();
-            break;
-        case 2: // sbus2
-        {
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sbus>>();
-            Relay<sbus>* const rptr = static_cast<Relay<sbus>*>(mRelay.get());
-            rptr->activateSBus2(true);
-        }
-            break;
-        case 3: // cppm/N
-        {
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<pulse_in>>();
-            Relay<pulse_in>* const rptr = static_cast<Relay<pulse_in>*>(mRelay.get());
-            rptr->positive(false);
-        }
-            break;
-        case 4: // cppm/P
-            mRelay = nullptr;
-        {
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<pulse_in>>();
-            Relay<pulse_in>* const rptr = static_cast<Relay<pulse_in>*>(mRelay.get());
-            rptr->positive(true);
-        }
-            break;
-        case 5: // combined pwm/P
-            mRelay = nullptr;
-        {
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<pulse_in>>();
-            Relay<pulse_in>* const rptr = static_cast<Relay<pulse_in>*>(mRelay.get());
-            rptr->positive(true, false);
-        }
-            break;
-        case 6: // ibus
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<ibus_in>>();
-            break;
-        case 7: // sbus
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sbus_in>>();
-            break;
-        case 8: // sumdv3-in
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sumdv3_in>>();
-            break;
-        case 9: // sumdv3-out
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sumdv3_out>>();
-            break;
-        default:
-            mRelay = nullptr;
-            break;
-        }
+        visit([]<typename R> { R::reset(); });
+        active = none;
+        Output::dispatch<RelayTypes>(r, [r]<typename R> {
+            R::init();
+            if constexpr(requires { R::activateSBus2(true); }) {
+                if ((r == 0) || (r == 2)) {
+                    R::activateSBus2(r == 2);
+                }
+            }
+            if constexpr(requires { R::positive(true, true); }) {
+                if ((r >= 3) && (r <= 5)) {
+                    R::positive(r != 3, r != 5);
+                }
+            }
+        });
+        active = r < none ? r : none;
     }
     static inline void setChannel(const uint8_t ch, const uint16_t v) {
-        if (mRelay) {
-            mRelay->setChannel(ch, v);
-        }
+        visit([ch, v]<typename R> {
+            if constexpr(requires { R::set(ch, v); }) {
+                R::set(ch, v);
+            }
+        });
     }
     static inline uint16_t value(const uint8_t ch) {
-        if (mRelay) {
-            return mRelay->value(ch);
-        }
-        else {
-            return 992;
-        }
+        uint16_t result = 992;
+        visit([&]<typename R> {
+            if constexpr(requires { R::value(ch); }) {
+                result = R::value(ch);
+            }
+        });
+        return result;
     }
 #ifdef USE_EXTRA_FORWARDS
     static inline constexpr void forwardPacket(const std::byte type, const std::array<uint8_t, 64>& data, const uint16_t length) {
-        if (mRelay) {
-            mRelay->forwardPacket(type, data, length);
-        }
+        visit([&]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::forwardPacket(type, data, length);
+            }
+        });
     }
     static inline void command(const std::array<uint8_t, 64>& data, const uint16_t length){
-        if (mRelay) {
-            mRelay->command(data, length);
-        }
+        visit([&]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::command(data, length);
+            }
+        });
     }
     static inline void ping() {
-        if (mRelay) {
-            mRelay->ping();
-        }
+        visit([]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::ping();
+            }
+        });
     }
 #else
     static inline constexpr void forwardPacket(const auto data, const uint16_t length) {
-        if (mRelay) {
-            mRelay->forwardPacket(data, length);
-        }
+        visit([data, length]<typename R> {
+            if constexpr(requires { R::forwardPacket(nullptr, 0); }) {
+                R::forwardPacket(data, length);
+            }
+        });
     }
 #endif
     static inline void update() {
-        if (mRelay) {
-            mRelay->update();
-        }
+        visit([]<typename R> { R::update(); });
     }
     static inline void periodic() {
-        if (mRelay) {
-            mRelay->periodic();
-        }
+        visit([]<typename R> { R::periodic(); });
     }
     static inline void ratePeriodic() {
-        if (mRelay) {
-            mRelay->ratePeriodic();
-        }
+        visit([]<typename R> { R::ratePeriodic(); });
     }
     private:
-    static inline std::unique_ptr<IRelay> mRelay{};
+    using RelayTypes = Meta::List<sbus, relay, sbus, pulse_in, pulse_in, pulse_in,
+                                  ibus_in, sbus_in, sumdv3_in, sumdv3_out>;
+
+    static inline void visit(const auto& f) {
+        Output::dispatch<RelayTypes>(active, f);
+    }
+
+    static constexpr uint8_t none = 10;
+    static inline uint8_t active = none;
 };

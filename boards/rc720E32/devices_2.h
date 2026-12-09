@@ -69,7 +69,6 @@
 #include "channels.h"
 #include "telemetry_2.h"
 #include "telemetry_bt.h"
-#include "iservo.h"
 #include "inputmapper.h"
 #include "crsfchannelcollector.h"
 #include "qmc5883l.h"

@@ -18,8 +18,10 @@
 
 #pragma once
 
-#include <memory>
-#include "port_iface.h"
+#include <cstdint>
+
+#include "output.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct Busses {
@@ -28,43 +30,45 @@ struct Busses {
 
     static inline void set(const uint8_t a) {
         IO::outl<debug>("# Bus ", a);
-        switch(a) {
-        case 0: // crsf-fd
-        {
-            mBus = nullptr;
-            mBus = std::make_unique<Bus<relay_bus>>();
+        visit([]<typename B> { B::reset(); });
+        active = none;
+        Output::dispatch<BusTypes>(a, [a]<typename B> {
+            B::init();
             relay_bus::baud(400'000);
-        }
-            break;
-        case 1: // crsf-hd
-        {
-            mBus = nullptr;
-            mBus = std::make_unique<Bus<relay_bus>>();
-            relay_bus::baud(400'000);
-            relay_bus::setHalfDuplex(true);
-        }
-            break;
-        default:
-            mBus = nullptr;
-            break;
-
-        }
+            if (a == 1) {
+                relay_bus::setHalfDuplex(true);
+            }
+        });
+        active = a < none ? a : none;
     }
     static inline void periodic() {
-        if (mBus) {
-            mBus->periodic();
-        }
+        visit([]<typename B> {
+            if constexpr(requires { B::periodic(); }) {
+                B::periodic();
+            }
+        });
     }
     static inline void ratePeriodic() {
-        if (mBus) {
-            mBus->ratePeriodic();
-        }
+        visit([]<typename B> {
+            if constexpr(requires { B::ratePeriodic(); }) {
+                B::ratePeriodic();
+            }
+        });
     }
     static inline constexpr void forwardPacket(volatile uint8_t* const data, const uint16_t length) {
-        if (mBus) {
-            mBus->forwardPacket(data, length);
-        }
+        visit([data, length]<typename B> {
+            if constexpr(requires { B::forwardPacket(data, length); }) {
+                B::forwardPacket(data, length);
+            }
+        });
     }
     private:
-    static inline std::unique_ptr<IBus> mBus{};
+    using BusTypes = Meta::List<relay_bus, relay_bus>;
+
+    static inline void visit(const auto& f) {
+        Output::dispatch<BusTypes>(active, f);
+    }
+
+    static constexpr uint8_t none = 2;
+    static inline uint8_t active = none;
 };

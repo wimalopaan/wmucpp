@@ -17,6 +17,7 @@
  */
 
 #include "stm32g0xx.h"
+#include "assert_handler.h"
 
 #define VECT_TAB_OFFSET  0x0U /*!< Vector Table base offset field.
                                    This value must be a multiple of 0x100. */

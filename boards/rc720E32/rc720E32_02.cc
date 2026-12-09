@@ -27,7 +27,7 @@
 #define SERIAL_DEBUG // enable debug on esc-tlm-1
 // #define TEST_EEPROM // fill eeprom with test setup
 
-#define SW_VERSION 39
+#define SW_VERSION 40
 #define HW_VERSION 2
 
 #define WAVESHARE_V4
@@ -37,7 +37,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
-#include <cerrno>
 #include <utility>
 
 #include "gfsm_2.h"
@@ -344,64 +343,8 @@ void USART1_IRQHandler() {
     });
 }
 
-extern char _end;
-extern char __heap_limit;
-static uintptr_t heap = 0;
-void* _sbrk(const int incr) {
-    const uintptr_t heapStart = reinterpret_cast<uintptr_t>(&_end);
-    const uintptr_t heapLimit = reinterpret_cast<uintptr_t>(&__heap_limit);
-    if (heap == 0) {
-        heap = heapStart;
-    }
-    if ((heap < heapStart) || (heap > heapLimit)) {
-        errno = ENOMEM;
-        return reinterpret_cast<void*>(-1);
-    }
-
-    const uintptr_t previousHeap = heap;
-    if (incr >= 0) {
-        const uintptr_t amount = static_cast<uintptr_t>(incr);
-        if (amount > heapLimit - heap) {
-            errno = ENOMEM;
-            return reinterpret_cast<void*>(-1);
-        }
-        heap += amount;
-    }
-    else {
-        const uintptr_t amount = static_cast<uintptr_t>(-(incr + 1)) + 1;
-        if (amount > heap - heapStart) {
-            errno = ENOMEM;
-            return reinterpret_cast<void*>(-1);
-        }
-        heap -= amount;
-    }
-    return reinterpret_cast<void*>(previousHeap);
-}
 void _exit(int) {
     __asm("BKPT #0");
 }
-void _kill(int, int) {
-    return;
-}
-int _getpid(void) {
-    return -1;
-}
-// strtof()
-#ifndef NDEBUG
-void _close(int){
-}
-void _lseek(int){
-}
-void _read(int){
-}
-void _write(int){
-}
-void _fstat(int){
-}
-void _isatty(int){
-}
-
-#endif
-
 }
 

@@ -18,8 +18,9 @@
 
 #pragma once
 
-#include <memory>
-#include "port_iface.h"
+#include <cstdint>
+
+#include "output.h"
 
 template<typename Devs>
 struct Enc1s {
@@ -28,29 +29,29 @@ struct Enc1s {
 
     static inline void set(const uint8_t a) {
         IO::outl<debug>("# Enc1 ", a);
-        switch(a) {
-        case 0: // Enc1
-        {
-            mEnc = nullptr;
-            mEnc = std::make_unique<Enc<enc1>>();
+        if (active) {
+            enc1::reset();
         }
-            break;
-        default:
-            mEnc = nullptr;
-            break;
-
+        active = false;
+        if (a == 0) {
+            enc1::init();
+            active = true;
         }
     }
     static inline void periodic() {
-        if (mEnc) {
-            mEnc->periodic();
+        if constexpr(requires { enc1::periodic(); }) {
+            if (active) {
+                enc1::periodic();
+            }
         }
     }
     static inline void ratePeriodic() {
-        if (mEnc) {
-            mEnc->ratePeriodic();
+        if constexpr(requires { enc1::ratePeriodic(); }) {
+            if (active) {
+                enc1::ratePeriodic();
+            }
         }
     }
     private:
-    static inline std::unique_ptr<IEnc> mEnc{};
+    static inline bool active = false;
 };

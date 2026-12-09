@@ -18,8 +18,10 @@
 
 #pragma once
 
-#include <memory>
-#include "port_iface.h"
+#include <cstdint>
+
+#include "output.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct Auxes1 {
@@ -33,62 +35,41 @@ struct Auxes1 {
 
     static inline void set(const uint8_t a) {
         IO::outl<debug>("# Auxes1 ", a);
-        switch(a) {
-        case 0: // sbus
-        {
-            mAux = nullptr;
+        visit([]<typename A> { A::reset(); });
+        active = none;
+        Output::dispatch<AuxTypes>(a, []<typename A> { A::init(); });
 #ifndef USE_SWD
-            mAux = std::make_unique<Aux<sbus1>>();
-#endif
-        }
-            break;
-        case 1: // inv sbus
-        {
-            mAux = nullptr;
-#ifndef USE_SWD
-            mAux = std::make_unique<Aux<sbus1>>();
+        if (a == 1) {
             sbus1::invert(false);
+        }
 #endif
-        }
-            break;
-        case 2: // hwext
-        {
-            mAux = nullptr;
-#ifndef USE_SWD
-            mAux = std::make_unique<Aux<hwext1>>();
-#endif
-        }
-            break;
-        case 3: // cppm/in
-        {
-            mAux = nullptr;
-#ifndef USE_SWD
-            mAux = std::make_unique<Aux<pulse_in>>();
-#endif
-        }
-            break;
-        default:
-            mAux = nullptr;
-            break;
-
-        }
+        active = a < none ? a : none;
     }
-    // static inline void update() {
-    //     if (mAux) {
-    //         mAux->update();
-    //     }
-    // }
     static inline void periodic() {
-        if (mAux) {
-            mAux->periodic();
-        }
+        visit([]<typename A> {
+            if constexpr(requires { A::periodic(); }) {
+                A::periodic();
+            }
+        });
     }
     static inline void ratePeriodic() {
-        if (mAux) {
-            mAux->ratePeriodic();
-        }
+        visit([]<typename A> {
+            if constexpr(requires { A::ratePeriodic(); }) {
+                A::ratePeriodic();
+            }
+        });
     }
     private:
-    static inline std::unique_ptr<IAux> mAux{};
+#ifndef USE_SWD
+    using AuxTypes = Meta::List<sbus1, sbus1, hwext1, pulse_in>;
+#else
+    using AuxTypes = Meta::List<>;
+#endif
 
+    static inline void visit(const auto& f) {
+        Output::dispatch<AuxTypes>(active, f);
+    }
+
+    static constexpr uint8_t none = 4;
+    static inline uint8_t active = none;
 };

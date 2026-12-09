@@ -18,8 +18,12 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 #include "output.h"
-#include "iservo.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct Auxes {
@@ -33,80 +37,73 @@ struct Auxes {
 
     static inline void set(const uint8_t r) {
         IO::outl<debug>("# aux ", r);
-        switch(r) {
-        case 0: // crsf
-            mRelay = nullptr;
-            mDevice2 = nullptr;
-            mRelay = std::make_unique<Relay<relay>>();
-            break;
-        case 1: // gps
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<gps>>();
-            mDevice2 = nullptr;
-            break;
-        case 2: // SBus In
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<sbus_in>>();
-            mDevice2 = std::make_unique<Device<sport>>();
-            break;
-        case 3: // bt
-            mRelay = nullptr;
-            mRelay = std::make_unique<Relay<bt>>();
-            mDevice2 = nullptr;
-            break;
-        case 4: // none
-            mRelay = nullptr;
-            mDevice2 = nullptr;
-            break;
-        default:
-            break;
+        if (r > none) {
+            return;
         }
+        visit([]<typename R> { R::reset(); });
+        if (active == 2) {
+            sport::reset();
+        }
+        active = none;
+        Output::dispatch<AuxTypes>(r, []<typename R> { R::init(); });
+        if (r == 2) {
+            sport::init();
+        }
+        active = r;
     }
 #ifdef USE_EXTRA_FORWARDS
     static inline constexpr void forwardPacket(const std::byte type, const std::array<uint8_t, 64>& data, const uint16_t length) {
-        if (mRelay) {
-            mRelay->forwardPacket(type, data, length);
-        }
+        visit([&]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::forwardPacket(type, data, length);
+            }
+        });
     }
     static inline void command(const std::array<uint8_t, 64>& data, const uint16_t length){
-        if (mRelay) {
-            mRelay->command(data, length);
-        }
+        visit([&]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::command(data, length);
+            }
+        });
     }
     static inline void ping() {
-        if (mRelay) {
-            mRelay->ping();
-        }
+        visit([]<typename R> {
+            if constexpr(requires { R::ping(); }) {
+                R::ping();
+            }
+        });
     }
 #else
     static inline constexpr void forwardPacket(const auto data, const uint16_t length) {
-        if (mRelay) {
-            mRelay->forwardPacket(data, length);
-        }
+        visit([data, length]<typename R> {
+            if constexpr(requires { R::forwardPacket(nullptr, 0); }) {
+                R::forwardPacket(data, length);
+            }
+        });
     }
 #endif
     static inline void update() {
-        if (mRelay) {
-            mRelay->update();
-        }
+        visit([]<typename R> { R::update(); });
     }
     static inline void periodic() {
-        if (mRelay) {
-            mRelay->periodic();
-        }
-        if (mDevice2) {
-            mDevice2->periodic();
+        visit([]<typename R> { R::periodic(); });
+        if (active == 2) {
+            sport::periodic();
         }
     }
     static inline void ratePeriodic() {
-        if (mRelay) {
-            mRelay->ratePeriodic();
-        }
-        if (mDevice2) {
-            mDevice2->ratePeriodic();
+        visit([]<typename R> { R::ratePeriodic(); });
+        if (active == 2) {
+            sport::ratePeriodic();
         }
     }
     private:
-    static inline std::unique_ptr<IRelay> mRelay{};
-    static inline std::unique_ptr<IDevice> mDevice2{};
+    using AuxTypes = Meta::List<relay, gps, sbus_in, bt>;
+
+    static inline void visit(const auto& f) {
+        Output::dispatch<AuxTypes>(active, f);
+    }
+
+    static constexpr uint8_t none = 4;
+    static inline uint8_t active = none;
 };

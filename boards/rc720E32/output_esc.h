@@ -18,8 +18,13 @@
 
 #pragma once
 
+#include <array>
+#include <cstdint>
+#include <type_traits>
+#include <utility>
+
 #include "output.h"
-#include "iservo.h"
+#include "output_dispatch.h"
 
 template<typename Devs>
 struct EscOutputs {
@@ -44,100 +49,90 @@ struct EscOutputs {
     static inline void esc(const uint8_t e) {
         IO::outl<debug>("# esc", N, ": ", e);
         static_assert(N <= 1);
-        using esc_pwm_t = std::conditional_t<(N == 0), Esc<esc1_pwm>, Esc<esc2_pwm>>;
-        using esc_esc32_t = std::conditional_t<(N == 0), Esc<esc32_1>, Esc<esc32_2>>;
-        using esc_esc32ascii_t = std::conditional_t<(N == 0), Esc<esc32ascii_1>, Esc<esc32ascii_2>>;
-        using esc_vesc_t = std::conditional_t<(N == 0), Esc<vesc_1>, Esc<vesc_2>>;
-        using bt2_t = std::conditional_t<(N == 0), void, Esc<bt2>>;
-        using esc_sbus_t = std::conditional_t<(N == 0), Esc<esc1_sbus>, Esc<esc2_sbus>>;
-
-        // std::integral_constant<uint8_t, sizeof(esc_pwm_t)>::_;
-        static_assert(sizeof(esc_pwm_t) == sizeof(esc_esc32_t));
-        static_assert(sizeof(esc_pwm_t) == sizeof(esc_esc32ascii_t));
-        static_assert(sizeof(esc_pwm_t) == sizeof(esc_vesc_t));
-
-        switch(e) {
-        case 0: // PWM
-            escs[N] = nullptr;
-            escs[N] = std::make_unique<esc_pwm_t>();
-            break;
-        case 1: // Esc32/Serial
-            escs[N] = nullptr;
-            escs[N] = std::make_unique<esc_esc32_t>();
-            break;
-        case 2: // Esc32/Ascii
-            escs[N] = nullptr;
-            escs[N] = std::make_unique<esc_esc32ascii_t>();
-            break;
-        case 3: // V/Esc
-            escs[N] = nullptr;
-            escs[N] = std::make_unique<esc_vesc_t>();
-            break;
-        case 4: // sbus
-            escs[N] = nullptr;
-            escs[N] = std::make_unique<esc_sbus_t>();
-            break;
-        case 5: // None
-            escs[N] = nullptr;
-            break;
-        case 6: // BT
-            escs[N] = nullptr;
-            if constexpr(N == 1) {
-                escs[N] = std::make_unique<bt2_t>();
-            }
-            break;
-        default:
-            break;
+        if (e > 6) {
+            return;
         }
+        Output::dispatch<EscTypes<N>>(active[N], []<typename E> { E::reset(); });
+        active[N] = none;
+        Output::dispatch<EscTypes<N>>(e, []<typename E> { E::init(); });
+        active[N] = e;
     }
     static inline std::pair<uint8_t, uint8_t> fwVersion(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->fwVersion();
-        }
-        return {};
+        return visit<std::pair<uint8_t, uint8_t>>(n, []<typename E> {
+            if constexpr(requires { E::fwVersion(); }) {
+                return E::fwVersion();
+            }
+            else {
+                return std::pair<uint8_t, uint8_t>{};
+            }
+        });
     }
     static inline std::pair<uint8_t, uint8_t> hwVersion(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->hwVersion();
-        }
-        return {};
+        return visit<std::pair<uint8_t, uint8_t>>(n, []<typename E> {
+            if constexpr(requires { E::hwVersion(); }) {
+                return E::hwVersion();
+            }
+            else {
+                return std::pair<uint8_t, uint8_t>{};
+            }
+        });
     }
     static inline uint16_t current(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->current();
-        }
-        return 0;
+        return visit<uint16_t>(n, []<typename E> {
+            if constexpr(requires { E::current(); }) {
+                return E::current();
+            }
+            else {
+                return uint16_t{0};
+            }
+        });
     }
     static inline uint16_t rpm(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->rpm();
-        }
-        return 0;
+        return visit<uint16_t>(n, []<typename E> {
+            if constexpr(requires { E::rpm(); }) {
+                return E::rpm();
+            }
+            else {
+                return uint16_t{0};
+            }
+        });
     }
     static inline uint16_t voltage(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->voltage();
-        }
-        return 0;
+        return visit<uint16_t>(n, []<typename E> {
+            if constexpr(requires { E::voltage(); }) {
+                return E::voltage();
+            }
+            else {
+                return uint16_t{0};
+            }
+        });
     }
     static inline uint16_t temp(const uint8_t n) {
-        if ((n < escs.size()) && escs[n]) {
-            return escs[n]->temp();
-        }
-        return 0;
+        return visit<uint16_t>(n, []<typename E> {
+            if constexpr(requires { E::temp(); }) {
+                return E::temp();
+            }
+            else {
+                return uint16_t{0};
+            }
+        });
     }
     static inline void set(const uint8_t n, const uint16_t v) {
-        if ((n < escs.size()) && escs[n]) {
-            escs[n]->set(v);
-        }
+        visit(n, [v]<typename E> {
+            if constexpr(requires { E::set(v); }) {
+                E::set(v);
+            }
+        });
     }
     static inline void setChannel(const uint8_t n, const uint8_t ch, const uint16_t v) {
-        if ((n < escs.size()) && escs[n]) {
-            escs[n]->setChannel(ch, v);
-        }
+        visit(n, [ch, v]<typename E> {
+            if constexpr(requires { E::set(ch, v); }) {
+                E::set(ch, v);
+            }
+        });
     }
     static inline void stop() {
-        for(uint8_t n = 0; n < escs.size(); ++n) {
+        for(uint8_t n = 0; n < escCount; ++n) {
             // ESCape32 uses the computed SBUS midpoint (991); PWM and VESC use 992.
             const uint16_t neutral = (storage::eeprom.out_mode_esc[n] == 1) ? RC::Protokoll::SBus::V2::mid : 992;
             set(n, neutral);
@@ -147,19 +142,29 @@ struct EscOutputs {
         }
     }
     static inline void periodic() {
-        for(const auto& e : escs) {
-            if (e) {
-                e->periodic();
-            }
+        for(uint8_t n = 0; n < escCount; ++n) {
+            visit(n, []<typename E> { E::periodic(); });
         }
     }
     static inline void ratePeriodic() {
-        for(const auto& e : escs) {
-            if (e) {
-                e->ratePeriodic();
-            }
+        for(uint8_t n = 0; n < escCount; ++n) {
+            visit(n, []<typename E> { E::ratePeriodic(); });
         }
     }
     private:
-    static inline std::array<std::unique_ptr<IEsc>, 2> escs{};
+    template<uint8_t N>
+    using EscTypes = std::conditional_t<N == 0,
+        Meta::List<esc1_pwm, esc32_1, esc32ascii_1, vesc_1, esc1_sbus, void, void>,
+        Meta::List<esc2_pwm, esc32_2, esc32ascii_2, vesc_2, esc2_sbus, void, bt2>>;
+
+    using PortTypes = Meta::List<EscTypes<0>, EscTypes<1>>;
+
+    template<typename R = void>
+    static inline R visit(const uint8_t n, const auto& f) {
+        return Output::visit<PortTypes, R>(n, active, f);
+    }
+
+    static constexpr uint8_t escCount = 2;
+    static constexpr uint8_t none = 5;
+    static inline std::array<uint8_t, escCount> active{none, none};
 };

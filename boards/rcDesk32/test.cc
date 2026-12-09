@@ -24,7 +24,7 @@
 #define SERIAL_DEBUG
 // #define USE_SWD
 
-#define SW_VERSION 4
+#define SW_VERSION 5
 #define HW_VERSION 2
 
 #include <cstdint>
@@ -105,40 +105,8 @@ void USART3_4_5_6_LPUART1_IRQHandler() {
 void USART2_LPUART2_IRQHandler(){
 }
 
-extern int _end;
-static unsigned char *heap = NULL;
-void* _sbrk(const int incr) {
-    if (heap == NULL) {
-        heap = (unsigned char *)&_end;
-    }
-    unsigned char* prev_heap = heap;
-    heap += incr;
-    return prev_heap;
-}
 void _exit(int) {
     __asm("BKPT #0");
 }
-void _kill(int, int) {
-    return;
-}
-int _getpid(void) {
-    return -1;
-}
-
-#ifndef NDEBUG
-void _close(int){
-}
-void _lseek(int){
-}
-void _read(int){
-}
-void _write(int){
-}
-void _fstat(int){
-}
-void _isatty(int){
-}
-
-#endif
 }
 
